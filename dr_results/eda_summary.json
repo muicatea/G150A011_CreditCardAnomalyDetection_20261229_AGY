@@ -1,0 +1,86 @@
+{
+  "total_rows": 284807,
+  "total_cols": 31,
+  "n_features": 30,
+  "missing": 0,
+  "duplicates": 1081,
+  "duplicate_fraud": 19,
+  "n_normal": 284315,
+  "n_fraud": 492,
+  "imbalance_ratio": 577.88,
+  "fraud_pct": 0.1727,
+  "train_rows": 227845,
+  "train_fraud": 394,
+  "test_rows": 56962,
+  "test_fraud": 98,
+  "amount": {
+    "all": {
+      "min": 0.0,
+      "median": 22.0,
+      "mean": 88.35,
+      "p95": 365.0,
+      "max": 25691.16
+    },
+    "normal": {
+      "min": 0.0,
+      "median": 22.0,
+      "mean": 88.29,
+      "p95": 364.41,
+      "max": 25691.16
+    },
+    "fraud": {
+      "min": 0.0,
+      "median": 9.25,
+      "mean": 122.21,
+      "p95": 640.9,
+      "max": 2125.87
+    }
+  },
+  "time": {
+    "min_sec": 0.0,
+    "max_sec": 172792.0,
+    "hours": 48.0
+  },
+  "top_correlations": [
+    {
+      "feature": "V17",
+      "corr": -0.3265
+    },
+    {
+      "feature": "V14",
+      "corr": -0.3025
+    },
+    {
+      "feature": "V12",
+      "corr": -0.2606
+    },
+    {
+      "feature": "V10",
+      "corr": -0.2169
+    },
+    {
+      "feature": "V16",
+      "corr": -0.1965
+    },
+    {
+      "feature": "V3",
+      "corr": -0.193
+    },
+    {
+      "feature": "V7",
+      "corr": -0.1873
+    },
+    {
+      "feature": "V11",
+      "corr": 0.1549
+    },
+    {
+      "feature": "V4",
+      "corr": 0.1334
+    },
+    {
+      "feature": "V18",
+      "corr": -0.1115
+    }
+  ]
+}

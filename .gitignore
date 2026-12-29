@@ -1,0 +1,10 @@
+# Excluded dataset & local virtual environment
+creditcard.csv
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+*.log
+.DS_Store
+Thumbs.db
+.ipynb_checkpoints/

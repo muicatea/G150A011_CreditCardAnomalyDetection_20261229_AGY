@@ -1,0 +1,4 @@
+Method,Fit_Time_s,Silhouette_Class,Trustworthiness_15,Normalized_Centroid_Dist
+PCA,0.002,0.8572,0.6416,4.7338
+UMAP,12.275,0.3617,0.9202,2.0515
+t-SNE,37.336,0.1968,0.9333,1.8996

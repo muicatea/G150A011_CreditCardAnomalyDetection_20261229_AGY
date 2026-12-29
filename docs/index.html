@@ -1,0 +1,1442 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>信用卡詐欺偵測實驗報告｜10 模型 × 3 採樣 × 降維分析</title>
+  <style>
+    :root {
+      --bg: #f1f5f9;
+      --surface: #ffffff;
+      --surface-alt: #f8fafc;
+      --border: #e2e8f0;
+      --text: #0f172a;
+      --muted: #475569;
+      --subtle: #64748b;
+      --primary: #2563eb;
+      --primary-dark: #1d4ed8;
+      --primary-soft: #eff6ff;
+      --navy: #0f172a;
+      --navy-2: #1e293b;
+      --green: #059669;
+      --green-soft: #ecfdf5;
+      --amber: #d97706;
+      --amber-soft: #fffbeb;
+      --red: #dc2626;
+      --red-soft: #fef2f2;
+      --purple: #7c3aed;
+      --purple-soft: #f5f3ff;
+      --radius: 12px;
+      --shadow: 0 1px 3px rgba(15,23,42,.08), 0 1px 2px rgba(15,23,42,.04);
+      --shadow-md: 0 6px 20px rgba(15,23,42,.08);
+    }
+    * { box-sizing: border-box; }
+    html { scroll-behavior: smooth; }
+    body {
+      margin: 0;
+      font-family: "Noto Sans TC", "Microsoft JhengHei", "PingFang TC", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.65;
+    }
+    a { color: var(--primary); text-decoration: none; }
+    a:hover { text-decoration: underline; }
+    code, pre { font-family: "Cascadia Code", "JetBrains Mono", Consolas, monospace; }
+
+    /* Header */
+    .hero {
+      background: linear-gradient(135deg, #0f172a 0%, #1e293b 60%, #1d4ed8 100%);
+      color: #fff;
+      padding: 28px 24px 0;
+      box-shadow: var(--shadow-md);
+    }
+    .hero-inner {
+      max-width: 1280px;
+      margin: 0 auto;
+    }
+    .hero-top {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 16px;
+      flex-wrap: wrap;
+      padding-bottom: 20px;
+    }
+    .hero-badge {
+      display: inline-block;
+      font-size: 12px;
+      font-weight: 600;
+      letter-spacing: .04em;
+      padding: 4px 10px;
+      border-radius: 999px;
+      background: rgba(255,255,255,.14);
+      color: #dbeafe;
+      margin-bottom: 8px;
+    }
+    .hero h1 {
+      margin: 0 0 6px;
+      font-size: clamp(22px, 3vw, 30px);
+      font-weight: 800;
+      letter-spacing: -.01em;
+    }
+    .hero p {
+      margin: 0;
+      color: #cbd5e1;
+      font-size: 14.5px;
+      max-width: 780px;
+    }
+    .hero-actions {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+    .btn-ghost {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 8px 14px;
+      border-radius: 8px;
+      font-size: 13px;
+      font-weight: 600;
+      color: #fff;
+      background: rgba(255,255,255,.12);
+      border: 1px solid rgba(255,255,255,.22);
+      cursor: pointer;
+      transition: .15s ease;
+    }
+    .btn-ghost:hover { background: rgba(255,255,255,.22); text-decoration: none; }
+
+    /* Nav Tabs */
+    .tabs {
+      display: flex;
+      gap: 4px;
+      overflow-x: auto;
+      scrollbar-width: thin;
+      padding-bottom: 0;
+    }
+    .tab-btn {
+      appearance: none;
+      border: none;
+      background: transparent;
+      color: #cbd5e1;
+      font-size: 14.5px;
+      font-weight: 600;
+      padding: 12px 18px;
+      cursor: pointer;
+      border-bottom: 3px solid transparent;
+      white-space: nowrap;
+      transition: .15s ease;
+      font-family: inherit;
+    }
+    .tab-btn:hover { color: #fff; background: rgba(255,255,255,.06); }
+    .tab-btn.active {
+      color: #fff;
+      border-bottom-color: #60a5fa;
+      background: rgba(255,255,255,.09);
+      border-top-left-radius: 8px;
+      border-top-right-radius: 8px;
+    }
+
+    /* Main Layout */
+    main {
+      max-width: 1280px;
+      margin: 0 auto;
+      padding: 24px 20px 60px;
+    }
+    .tab-panel { display: none; animation: fadeIn .2s ease; }
+    .tab-panel.active { display: block; }
+    @keyframes fadeIn { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: translateY(0); } }
+
+    /* Cards & Grids */
+    .kpi-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+      gap: 14px;
+      margin-bottom: 20px;
+    }
+    .kpi-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 16px 18px;
+      box-shadow: var(--shadow);
+    }
+    .kpi-label { font-size: 12.5px; color: var(--subtle); font-weight: 600; margin-bottom: 4px; }
+    .kpi-val { font-size: 26px; font-weight: 800; color: var(--text); letter-spacing: -.02em; line-height: 1.2; }
+    .kpi-sub { font-size: 12px; color: var(--muted); margin-top: 4px; }
+    .kpi-card.accent { border-left: 4px solid var(--primary); }
+    .kpi-card.danger { border-left: 4px solid var(--red); }
+    .kpi-card.success { border-left: 4px solid var(--green); }
+    .kpi-card.purple { border-left: 4px solid var(--purple); }
+
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 20px 22px;
+      box-shadow: var(--shadow);
+      margin-bottom: 20px;
+    }
+    .card h2 {
+      margin: 0 0 6px;
+      font-size: 18px;
+      font-weight: 700;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .card h3 { margin: 16px 0 8px; font-size: 15.5px; font-weight: 700; }
+    .card-desc { margin: 0 0 14px; color: var(--muted); font-size: 13.5px; }
+
+    .grid-2 {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(360px, 1fr));
+      gap: 18px;
+    }
+    .grid-3 {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+      gap: 16px;
+    }
+
+    /* Pipeline Flow */
+    .flow {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+      gap: 12px;
+      margin-top: 12px;
+    }
+    .flow-step {
+      background: var(--surface-alt);
+      border: 1px solid var(--border);
+      border-top: 3px solid var(--primary);
+      border-radius: 10px;
+      padding: 14px;
+      font-size: 13px;
+    }
+    .flow-step .step-no {
+      font-size: 11px;
+      font-weight: 700;
+      color: var(--primary);
+      text-transform: uppercase;
+      letter-spacing: .05em;
+    }
+    .flow-step strong { display: block; margin: 4px 0; font-size: 14px; color: var(--text); }
+
+    /* Callouts */
+    .callout {
+      border-radius: 10px;
+      padding: 14px 16px;
+      font-size: 13.5px;
+      border: 1px solid;
+      margin: 12px 0;
+    }
+    .callout.info { background: var(--primary-soft); border-color: #bfdbfe; color: #1e3a8a; }
+    .callout.warn { background: var(--amber-soft); border-color: #fde68a; color: #78350f; }
+    .callout.good { background: var(--green-soft); border-color: #a7f3d0; color: #064e3b; }
+
+    /* Badges */
+    .badge {
+      display: inline-block;
+      padding: 2px 9px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 700;
+      white-space: nowrap;
+    }
+    .badge-Original { background: #e0f2fe; color: #075985; }
+    .badge-SMOTE { background: #dcfce7; color: #166534; }
+    .badge-ADASYN { background: #f3e8ff; color: #6b21a8; }
+    .badge-Baseline, .badge-Baseline_30D { background: #e2e8f0; color: #1e293b; }
+    .badge-PCA { background: #dbeafe; color: #1e40af; }
+    .badge-UMAP { background: #fef3c7; color: #92400e; }
+    .badge-t-SNE { background: #fee2e2; color: #991b1b; }
+
+    /* Filter Toolbar */
+    .toolbar {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 14px;
+    }
+    .toolbar-left, .toolbar-right {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      align-items: center;
+    }
+    .pill {
+      appearance: none;
+      border: 1px solid var(--border);
+      background: var(--surface-alt);
+      color: var(--muted);
+      padding: 7px 13px;
+      border-radius: 999px;
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: .12s ease;
+      font-family: inherit;
+    }
+    .pill:hover { border-color: var(--primary); color: var(--primary); }
+    .pill.active { background: var(--primary); border-color: var(--primary); color: #fff; }
+    .search-input {
+      padding: 7px 12px;
+      border: 1px solid #cbd5e1;
+      border-radius: 8px;
+      font-size: 13.5px;
+      min-width: 220px;
+      outline: none;
+      font-family: inherit;
+    }
+    .search-input:focus { border-color: var(--primary); box-shadow: 0 0 0 3px rgba(37,99,235,.15); }
+    .btn-primary {
+      appearance: none;
+      border: none;
+      background: var(--primary);
+      color: #fff;
+      font-size: 13px;
+      font-weight: 600;
+      padding: 7px 13px;
+      border-radius: 8px;
+      cursor: pointer;
+      font-family: inherit;
+    }
+    .btn-primary:hover { background: var(--primary-dark); }
+    .count-tag { font-size: 12.5px; color: var(--subtle); font-weight: 600; }
+
+    /* Tables */
+    .table-wrap {
+      overflow-x: auto;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+    }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 13px;
+      background: #fff;
+    }
+    thead th {
+      background: #f8fafc;
+      color: #334155;
+      font-weight: 700;
+      text-align: left;
+      padding: 10px 11px;
+      border-bottom: 2px solid var(--border);
+      white-space: nowrap;
+      position: sticky;
+      top: 0;
+      z-index: 1;
+    }
+    thead th.sortable { cursor: pointer; user-select: none; }
+    thead th.sortable:hover { background: #eff6ff; color: var(--primary); }
+    thead th.sort-active { color: var(--primary); background: #eff6ff; }
+    tbody td {
+      padding: 9px 11px;
+      border-bottom: 1px solid #f1f5f9;
+      white-space: nowrap;
+    }
+    tbody tr:hover { background: #f8fafc; }
+    td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
+    .rank-num {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 24px;
+      height: 24px;
+      border-radius: 50%;
+      font-size: 11.5px;
+      font-weight: 800;
+      background: #e2e8f0;
+      color: #334155;
+    }
+    .rank-1 { background: #fef08a; color: #854d0e; }
+    .rank-2 { background: #e2e8f0; color: #1e293b; }
+    .rank-3 { background: #fed7aa; color: #9a3412; }
+    .metric-cell { min-width: 96px; }
+    .bar-bg {
+      height: 5px;
+      border-radius: 99px;
+      background: #e2e8f0;
+      margin-top: 3px;
+      overflow: hidden;
+    }
+    .bar-fill { height: 100%; border-radius: 99px; }
+
+    /* Figures */
+    .figure-box {
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      overflow: hidden;
+      background: #fff;
+    }
+    .figure-box img {
+      width: 100%;
+      height: auto;
+      display: block;
+      cursor: zoom-in;
+    }
+    .figure-cap {
+      padding: 10px 14px;
+      font-size: 12.5px;
+      color: var(--muted);
+      background: var(--surface-alt);
+      border-top: 1px solid var(--border);
+    }
+
+    /* Interactive SVG chart */
+    .svg-wrap { width: 100%; overflow-x: auto; }
+    .legend { display: flex; gap: 16px; flex-wrap: wrap; font-size: 12.5px; color: var(--muted); margin-bottom: 8px; }
+    .legend span { display: inline-flex; align-items: center; gap: 6px; }
+    .legend i { width: 12px; height: 12px; border-radius: 3px; display: inline-block; }
+
+    /* Algorithm Docs Layout */
+    .docs-layout {
+      display: grid;
+      grid-template-columns: 270px 1fr;
+      gap: 18px;
+      align-items: start;
+    }
+    @media (max-width: 900px) {
+      .docs-layout { grid-template-columns: 1fr; }
+    }
+    .doc-nav {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 12px;
+      box-shadow: var(--shadow);
+      position: sticky;
+      top: 16px;
+    }
+    .doc-nav-title {
+      font-size: 12px;
+      font-weight: 700;
+      color: var(--subtle);
+      text-transform: uppercase;
+      letter-spacing: .05em;
+      padding: 4px 10px 8px;
+    }
+    .doc-item {
+      width: 100%;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      text-align: left;
+      border: none;
+      background: transparent;
+      padding: 9px 10px;
+      border-radius: 8px;
+      cursor: pointer;
+      font-family: inherit;
+      color: var(--text);
+      margin-bottom: 2px;
+      transition: .12s ease;
+    }
+    .doc-item:hover { background: var(--surface-alt); }
+    .doc-item.active { background: var(--primary-soft); color: var(--primary-dark); font-weight: 700; }
+    .doc-item-name { font-size: 13.5px; }
+    .doc-item-zh { display: block; font-size: 11.5px; color: var(--subtle); font-weight: 400; }
+    .doc-item-score {
+      font-size: 11.5px;
+      font-weight: 700;
+      color: var(--muted);
+      background: #f1f5f9;
+      padding: 2px 7px;
+      border-radius: 999px;
+      font-variant-numeric: tabular-nums;
+    }
+    .doc-item.active .doc-item-score { background: #dbeafe; color: #1e40af; }
+
+    .doc-viewer {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 24px 28px;
+      box-shadow: var(--shadow);
+      min-width: 0;
+    }
+    .doc-meta-bar {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 8px;
+      padding-bottom: 14px;
+      margin-bottom: 16px;
+      border-bottom: 1px solid var(--border);
+      font-size: 13px;
+      color: var(--muted);
+    }
+
+    /* Rendered Markdown Styles */
+    .md h1 { font-size: 24px; margin: 0 0 12px; color: var(--navy); }
+    .md h2 { font-size: 18px; margin: 24px 0 10px; padding-bottom: 5px; border-bottom: 1px solid var(--border); color: var(--navy-2); }
+    .md h3 { font-size: 15.5px; margin: 16px 0 8px; }
+    .md p { margin: 8px 0; font-size: 14.5px; color: #1e293b; }
+    .md ul, .md ol { margin: 8px 0 12px; padding-left: 22px; font-size: 14.5px; }
+    .md li { margin: 4px 0; }
+    .md blockquote {
+      margin: 12px 0;
+      padding: 10px 14px;
+      border-left: 4px solid var(--primary);
+      background: var(--primary-soft);
+      border-radius: 0 8px 8px 0;
+      font-size: 13.5px;
+      color: #1e3a8a;
+    }
+    .md code {
+      background: #f1f5f9;
+      color: #be123c;
+      padding: 1px 5px;
+      border-radius: 4px;
+      font-size: 12.8px;
+    }
+    .md .code-block {
+      position: relative;
+      margin: 12px 0;
+      border-radius: 10px;
+      overflow: hidden;
+      background: #0f172a;
+      color: #e2e8f0;
+    }
+    .md .code-block pre {
+      margin: 0;
+      padding: 16px 18px;
+      overflow-x: auto;
+      font-size: 12.5px;
+      line-height: 1.55;
+    }
+    .md .code-block pre code {
+      background: transparent;
+      color: inherit;
+      padding: 0;
+    }
+    .md .copy-btn {
+      position: absolute;
+      top: 8px;
+      right: 8px;
+      background: rgba(255,255,255,.14);
+      border: 1px solid rgba(255,255,255,.22);
+      color: #e2e8f0;
+      font-size: 11.5px;
+      padding: 4px 9px;
+      border-radius: 6px;
+      cursor: pointer;
+    }
+    .md .copy-btn:hover { background: rgba(255,255,255,.24); }
+    .md .math-block {
+      background: #f8fafc;
+      border: 1px solid var(--border);
+      border-left: 3px solid #64748b;
+      border-radius: 6px;
+      padding: 10px 14px;
+      margin: 12px 0;
+      font-family: "Cascadia Code", Consolas, monospace;
+      font-size: 13px;
+      overflow-x: auto;
+      color: #0f172a;
+    }
+    .md table { margin: 12px 0; border: 1px solid var(--border); }
+
+    /* Code blocks in deploy tab */
+    pre.cmd {
+      background: #0f172a;
+      color: #e2e8f0;
+      padding: 14px 16px;
+      border-radius: 10px;
+      overflow-x: auto;
+      font-size: 12.8px;
+      line-height: 1.6;
+      margin: 10px 0;
+    }
+
+    /* Image Lightbox Modal */
+    .modal {
+      display: none;
+      position: fixed;
+      inset: 0;
+      background: rgba(15,23,42,.86);
+      z-index: 999;
+      align-items: center;
+      justify-content: center;
+      padding: 24px;
+      cursor: zoom-out;
+    }
+    .modal.open { display: flex; }
+    .modal img { max-width: 96vw; max-height: 92vh; border-radius: 8px; background: #fff; }
+
+    footer {
+      text-align: center;
+      padding: 20px;
+      color: var(--subtle);
+      font-size: 12.5px;
+      border-top: 1px solid var(--border);
+      background: #fff;
+    }
+    .top3-card {
+      background: var(--surface-alt);
+      border: 1px solid var(--border);
+      border-top: 4px solid var(--primary);
+      border-radius: 10px;
+      padding: 16px;
+    }
+    .top3-card.rank-card-1 { border-top-color: #eab308; }
+    .top3-card.rank-card-2 { border-top-color: #64748b; }
+    .top3-card.rank-card-3 { border-top-color: #ea580c; }
+    .top3-metrics {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 8px;
+      margin-top: 12px;
+      text-align: center;
+    }
+    .top3-metrics div {
+      background: #fff;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 7px 4px;
+    }
+    .top3-metrics small { display: block; font-size: 11px; color: var(--subtle); }
+    .top3-metrics b { font-size: 14px; font-variant-numeric: tabular-nums; }
+  </style>
+</head>
+<body>
+  <header class="hero">
+    <div class="hero-inner">
+      <div class="hero-top">
+        <div>
+          <span class="hero-badge">G150A011 · 真實實驗數據報告 · 無任何虛構資料</span>
+          <h1>信用卡詐欺偵測實驗平台</h1>
+          <p>以 Kaggle <code>creditcard.csv</code>（284,807 筆交易）實際執行 10 種分類器 × 3 種採樣策略共 30 組比較，並對 PR-AUC 前 3 名進行 PCA、UMAP、t-SNE 降維分析。</p>
+        </div>
+        <div class="hero-actions">
+          <a class="btn-ghost" id="btnRepoTop" target="_blank" rel="noopener">GitHub 儲存庫 ↗</a>
+          <button class="btn-ghost" id="btnDownloadCsvTop" type="button">下載 results.csv</button>
+        </div>
+      </div>
+      <nav class="tabs" role="tablist">
+        <button class="tab-btn active" data-tab="overview" role="tab">專案總覽與 EDA</button>
+        <button class="tab-btn" data-tab="models" role="tab">30 組模型比較</button>
+        <button class="tab-btn" data-tab="dr" role="tab">降維實驗</button>
+        <button class="tab-btn" data-tab="docs" role="tab">演算法文件</button>
+        <button class="tab-btn" data-tab="deploy" role="tab">佈署說明</button>
+      </nav>
+    </div>
+  </header>
+
+  <main>
+    <!-- TAB 1: Overview & EDA -->
+    <section id="tab-overview" class="tab-panel active">
+      <div class="kpi-grid" id="overviewKpis"></div>
+
+      <div class="card">
+        <h2>防資料洩漏實驗流程</h2>
+        <p class="card-desc">所有模型與降維實驗皆共用同一組隨機種子（<code>random_state=42</code>），確保 30 組結果與降維結果可公平比較。</p>
+        <div class="flow" id="pipelineFlow"></div>
+      </div>
+
+      <div class="grid-2">
+        <div class="card">
+          <h2>PR-AUC 前 5 名排行榜（取自 <code>results.csv</code>）</h2>
+          <p class="card-desc">在極端不平衡資料集上（0.1727% 詐欺），PR-AUC（Average Precision）是最能反映模型真實風險排序品質的指標。</p>
+          <div class="table-wrap" id="top5Wrap"></div>
+        </div>
+        <div class="card">
+          <h2>交易金額（Amount）統計摘要</h2>
+          <p class="card-desc">直接由 <code>creditcard.csv</code> 實算。詐欺交易中位數較低（9.25），但平均值（122.21）與 P95（640.90）明顯高於正常交易。</p>
+          <div class="table-wrap" id="amountStatsWrap"></div>
+          <div class="callout warn" id="edaDupNote"></div>
+        </div>
+      </div>
+
+      <div class="card">
+        <h2>10 種模型 × 3 種採樣策略：PR-AUC 分組長條圖（即時繪自 <code>results.csv</code>）</h2>
+        <p class="card-desc">清楚可見 <code>ExtraTrees</code> 與 <code>RandomForest</code> 在三種策略下皆最穩定；<code>LightGBM</code> 與 <code>HistGradientBoosting</code> 在預設參數下受過採樣顯著拉升；<code>KNN</code> 與 <code>DecisionTree</code> 則在過採樣後大幅退化。</p>
+        <div class="legend">
+          <span><i style="background:#2563eb"></i>Original</span>
+          <span><i style="background:#10b981"></i>SMOTE</span>
+          <span><i style="background:#8b5cf6"></i>ADASYN</span>
+        </div>
+        <div class="svg-wrap" id="prAucBarChart"></div>
+      </div>
+
+      <div class="grid-2">
+        <div class="figure-box">
+          <img src="figures/eda_overview.png" alt="EDA Overview: Amount Distribution and Feature Correlations" class="zoomable" />
+          <div class="figure-cap"><strong>圖 1：</strong>左圖為 <code>log1p(Amount)</code> 常態化分佈對比；右圖為與 <code>Class</code> 相關係數絕對值最高的前 10 名特徵（V17、V14、V12、V10 呈現顯著負相關）。</div>
+        </div>
+        <div class="figure-box">
+          <img src="figures/eda_time_series.png" alt="48h Transaction Volume" class="zoomable" />
+          <div class="figure-cap"><strong>圖 2：</strong>48 小時交易量時間分佈。正常交易呈現明顯日夜雙峰週期，詐欺交易則在低峰時段依然持續出現。</div>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 2: 30 Model Comparison -->
+    <section id="tab-models" class="tab-panel">
+      <div class="card">
+        <h2>30 組模型完整比較表</h2>
+        <p class="card-desc">支援<strong>篩選採樣方式</strong>、<strong>搜尋演算法名稱</strong>、<strong>點擊任一欄位標題升／降冪排序</strong>。評估指標皆於未經採樣之真實測試集（56,962 筆、詐欺 98 筆，閾值 = 0.5）計算。</p>
+
+        <div class="toolbar">
+          <div class="toolbar-left" id="strategyFilters">
+            <button class="pill active" data-strategy="ALL" type="button">全部 (30)</button>
+            <button class="pill" data-strategy="Original" type="button">Original (10)</button>
+            <button class="pill" data-strategy="SMOTE" type="button">SMOTE (10)</button>
+            <button class="pill" data-strategy="ADASYN" type="button">ADASYN (10)</button>
+          </div>
+          <div class="toolbar-right">
+            <input type="search" id="modelSearch" class="search-input" placeholder="搜尋演算法（例如 Extra、XGB、KNN）..." />
+            <span class="count-tag" id="filteredCount">顯示 30 / 30 筆</span>
+            <button class="btn-primary" id="btnExportFiltered" type="button">匯出目前結果 CSV</button>
+          </div>
+        </div>
+
+        <div class="table-wrap" style="max-height: 68vh; overflow: auto;">
+          <table id="modelsTable">
+            <thead>
+              <tr id="modelsTableHead"></tr>
+            </thead>
+            <tbody id="modelsTableBody"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="grid-3">
+        <div class="callout good">
+          <strong>全場冠軍 ExtraTrees</strong><br />
+          包辦 PR-AUC 前 3 名（0.8766 / 0.8762 / 0.8740）。<code>Original</code> 版 F1 達 <strong>0.8913</strong>、誤報僅 <strong>4 筆</strong>，訓練只需 12.84 秒。
+        </div>
+        <div class="callout info">
+          <strong>ROC-AUC 的盲點（NaiveBayes）</strong><br />
+          三組策略的 ROC-AUC 皆高達 <strong>0.963–0.965</strong>，但 PR-AUC 卻全低於 <strong>0.091</strong>（誤報 1,329–2,380 筆），顯示極端不平衡務必以 PR-AUC 為準。
+        </div>
+        <div class="callout warn">
+          <strong>預設 Boosting 與閾值平移</strong><br />
+          <code>LightGBM | Original</code> PR-AUC 僅 0.3523，但搭配 ADASYN 升至 <strong>0.8227</strong>；<code>LogisticRegression</code> 與 <code>AdaBoost</code> 過採樣後 Recall 逾 0.90，但 0.5 閾值導致誤報暴增。
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 3: Dimensionality Reduction -->
+    <section id="tab-dr" class="tab-panel">
+      <div class="card">
+        <h2>降維實驗目標：PR-AUC 前 3 名組合</h2>
+        <p class="card-desc">依 <code>results.csv</code> 實測排名自動選出前 3 名，恰巧皆為 <code>ExtraTrees</code> 分別搭配 <code>SMOTE</code>、<code>Original</code>、<code>ADASYN</code>。</p>
+        <div class="grid-3" id="drTop3Cards"></div>
+      </div>
+
+      <div class="grid-2">
+        <div class="figure-box">
+          <img src="figures/model_comparison_prauc.png" alt="30 Model PR-AUC Heatmap" class="zoomable" />
+          <div class="figure-cap"><strong>熱力圖：</strong>10 種模型 × 3 種採樣策略的 PR-AUC 總覽（點擊可放大）。</div>
+        </div>
+        <div class="figure-box">
+          <img src="figures/pca_explained_variance.png" alt="PCA Explained Variance Ratio" class="zoomable" />
+          <div class="figure-cap"><strong>PCA 變異解釋度：</strong>因 V1–V28 已是 PCA 正交特徵，標準化後需 <strong id="pca95Text">27</strong> 維才能保留 95% 變異量（PC3–PC28 平坦分布）。</div>
+        </div>
+      </div>
+
+      <div class="card" style="margin-top:20px;">
+        <h2>實驗 A：完整資料集降維效能（PCA &amp; UMAP vs 30D 基準）</h2>
+        <p class="card-desc">PCA 僅在訓練集 <code>fit</code>；UMAP 於訓練集分層抽樣 30,000 筆（保留全部 394 筆詐欺）<code>fit</code> 後轉換全量訓練集與測試集；SMOTE / ADASYN 皆只在降維後的訓練集執行。</p>
+        <div class="toolbar">
+          <div class="toolbar-left" id="drMethodFilters">
+            <button class="pill active" data-method="ALL" type="button">全部</button>
+            <button class="pill" data-method="Baseline" type="button">Baseline (30D)</button>
+            <button class="pill" data-method="PCA" type="button">PCA (2–20D)</button>
+            <button class="pill" data-method="UMAP" type="button">UMAP (2, 10D)</button>
+          </div>
+        </div>
+        <div class="table-wrap">
+          <table id="fullDrTable">
+            <thead>
+              <tr>
+                <th>方法</th>
+                <th class="num">維度 k</th>
+                <th>採樣策略</th>
+                <th class="num">PR-AUC</th>
+                <th class="num">ROC-AUC</th>
+                <th class="num">F1</th>
+                <th class="num">Precision</th>
+                <th class="num">Recall</th>
+                <th class="num">TP</th>
+                <th class="num">FP</th>
+                <th class="num">FN</th>
+                <th class="num">降維耗時 (s)</th>
+              </tr>
+            </thead>
+            <tbody id="fullDrBody"></tbody>
+          </table>
+        </div>
+        <div class="figure-box" style="margin-top:16px;">
+          <img src="figures/dr_pca_k_prauc.png" alt="PCA Dimension vs PR-AUC" class="zoomable" />
+          <div class="figure-cap"><strong>PCA 維度敏感度：</strong>k=2 崩盤（0.021–0.097），k=10 躍升至 0.805–0.816，k=20 達 0.840–0.849，但仍低於原始 30D 基準（虛線）。</div>
+        </div>
+      </div>
+
+      <div class="card">
+        <h2>實驗 B：10,000 筆抽樣 2D 公平比較（PCA vs UMAP vs t-SNE）</h2>
+        <p class="card-desc">因 <code>sklearn TSNE</code> 不支援 <code>.transform()</code>，改以 10,000 筆抽樣（全部 492 筆詐欺 + 隨機 9,508 筆正常；80/20 切分後測試集含 98 筆詐欺）進行同場比較。</p>
+        <div class="figure-box" style="margin-bottom:16px;">
+          <img src="figures/dr_2d_scatter.png" alt="2D Scatter Comparison PCA UMAP t-SNE" class="zoomable" />
+          <div class="figure-cap"><strong>2D 投影視覺化：</strong>左 PCA（線性全域變異）、中 UMAP（非線性拓撲流形）、右 t-SNE（最高局部鄰域保留度 0.9333）。</div>
+        </div>
+
+        <div class="grid-2">
+          <div>
+            <h3>2D 幾何品質指標</h3>
+            <div class="table-wrap">
+              <table>
+                <thead>
+                  <tr>
+                    <th>方法</th>
+                    <th class="num">耗時 (s)</th>
+                    <th class="num">Silhouette</th>
+                    <th class="num">Trustworthiness(15)</th>
+                    <th class="num">質心距比例</th>
+                  </tr>
+                </thead>
+                <tbody id="subQualityBody"></tbody>
+              </table>
+            </div>
+            <div class="callout warn" style="margin-top:12px;">
+              <strong>關鍵統計提醒（避免視覺誤判）</strong><br />
+              抽樣集將詐欺比例從 0.17% 濃縮 28 倍至 <strong>4.92%</strong>，導致詐欺極端值主導了全域協方差矩陣，使 <code>PCA(2D)</code> Silhouette 看似高達 <strong>0.8572</strong>；但在真實全量資料集上，<code>PCA(2D)</code> 的 PR-AUC 其實僅 <strong>0.0971</strong>！
+            </div>
+          </div>
+          <div>
+            <h3>抽樣集下游 Top 3 分類效能</h3>
+            <div class="table-wrap" style="max-height:360px; overflow:auto;">
+              <table>
+                <thead>
+                  <tr>
+                    <th>特徵</th>
+                    <th>策略</th>
+                    <th class="num">PR-AUC</th>
+                    <th class="num">ROC-AUC</th>
+                    <th class="num">F1</th>
+                    <th class="num">TP</th>
+                    <th class="num">FP</th>
+                  </tr>
+                </thead>
+                <tbody id="subModelsBody"></tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 4: Algorithm Docs -->
+    <section id="tab-docs" class="tab-panel">
+      <div class="docs-layout">
+        <aside class="doc-nav">
+          <div class="doc-nav-title">10 種演算法（按 PR-AUC 排序）</div>
+          <div id="docNavList"></div>
+        </aside>
+        <article class="doc-viewer">
+          <div class="doc-meta-bar">
+            <span id="docMetaTitle">演算法說明與程式碼</span>
+            <a id="docRawLink" target="_blank" rel="noopener">在 GitHub 檢視原始 Markdown ↗</a>
+          </div>
+          <div class="md" id="docContent"></div>
+        </article>
+      </div>
+    </section>
+
+    <!-- TAB 5: Deployment Guide -->
+    <section id="tab-deploy" class="tab-panel">
+      <div class="grid-2">
+        <div class="card">
+          <h2>GitHub 儲存庫與 Pages 佈署資訊</h2>
+          <p class="card-desc">本網站為純靜態 HTML/CSS/JS（零外部 CDN 依賴），直接將實驗真實結果與圖表打包於 <code>/docs</code>，透過 GitHub Pages 對外發布。</p>
+          <div class="table-wrap">
+            <table>
+              <tbody>
+                <tr><th>儲存庫名稱</th><td><code>G150A011_CreditCardAnomalyDetection_20261229_AGY</code></td></tr>
+                <tr><th>可見性</th><td>Public（公開）</td></tr>
+                <tr><th>GitHub Repo</th><td><a id="deployRepoLink" target="_blank" rel="noopener"></a></td></tr>
+                <tr><th>GitHub Pages</th><td><a id="deployPagesLink" target="_blank" rel="noopener"></a></td></tr>
+                <tr><th>發佈來源</th><td>Branch: <code>main</code> ／ Folder: <code>/docs</code></td></tr>
+                <tr><th>已排除項目</th><td><code>creditcard.csv</code>（約 144 MB）、<code>.venv/</code>、<code>__pycache__/</code></td></tr>
+              </tbody>
+            </table>
+          </div>
+          <div class="callout good" style="margin-top:14px;">
+            所有網站數值均由 <code>build_site.py</code> 直接讀取 <code>results.csv</code>、<code>dr_results/*</code> 與 <code>algorithms/*.md</code> 自動產生，確保與實測完全一致。
+          </div>
+        </div>
+
+        <div class="card">
+          <h2>儲存庫目錄結構</h2>
+          <pre class="cmd">G150A011_CreditCardAnomalyDetection_20261229_AGY/
+├── docs/
+│   ├── index.html             # 本靜態網站（單檔整合）
+│   └── figures/               # EDA 與降維圖表（6 張 PNG）
+├── algorithms/                # 10 份演算法原理與實測 Markdown
+├── dr_results/                # EDA 與降維 CSV / JSON 數據
+├── figures/                   # 實驗腳本輸出圖表
+├── results.csv                # 30 組完整指標表
+├── dimension_reduction.md     # 降維分析完整報告
+├── run_experiments.py         # 30 組實驗主程式
+├── dimension_reduction.py     # PCA / UMAP / t-SNE 實驗程式
+├── build_site.py              # 靜態網站產生器
+├── requirements.txt           # 相依套件清單
+├── README.md                  # 專案說明
+└── .gitignore                 # 排除 creditcard.csv 與 .venv/</pre>
+        </div>
+      </div>
+
+      <div class="card">
+        <h2>本地端完整重現步驟（Windows PowerShell）</h2>
+        <p class="card-desc">請先從 Kaggle 下載 Credit Card Fraud Detection 資料集，將 <code>creditcard.csv</code> 置於專案根目錄（建議使用 64 位元 Python 3.12+）。</p>
+        <pre class="cmd"># 1. 複製儲存庫並建立 64 位元虛擬環境
+git clone https://github.com/muicatea/G150A011_CreditCardAnomalyDetection_20261229_AGY.git
+cd G150A011_CreditCardAnomalyDetection_20261229_AGY
+python -m venv .venv
+.\.venv\Scripts\pip.exe install -r requirements.txt
+
+# 2. 執行 10 模型 × 3 採樣策略（支援斷點續跑，每完成一組立即存檔 results.csv）
+.\.venv\Scripts\python.exe run_experiments.py
+
+# 3. 執行 PR-AUC 前 3 名降維實驗（PCA / UMAP / t-SNE）與圖表產生
+.\.venv\Scripts\python.exe dimension_reduction.py
+
+# 4. 重新編譯靜態網站 docs/index.html
+.\.venv\Scripts\python.exe build_site.py</pre>
+      </div>
+
+      <div class="card">
+        <h2>GitHub Pages 啟用指令（GitHub CLI）</h2>
+        <pre class="cmd">gh repo create G150A011_CreditCardAnomalyDetection_20261229_AGY --public --source=. --remote=origin --push
+gh api -X POST repos/muicatea/G150A011_CreditCardAnomalyDetection_20261229_AGY/pages `
+  -f "build_type=legacy" -f "source[branch]=main" -f "source[path]=/docs"</pre>
+        <p class="card-desc" style="margin-top:8px;">資料集來源：Andrea Dal Pozzolo et al., ULB Machine Learning Group（Kaggle Credit Card Fraud Detection）。本專案僅用於機器學習研究與教學展示。</p>
+      </div>
+    </section>
+  </main>
+
+  <div class="modal" id="imgModal">
+    <img id="imgModalSrc" alt="Zoomed Chart" />
+  </div>
+
+  <footer>
+    G150A011 Credit Card Anomaly Detection · 數據完全來自 <code>creditcard.csv</code> 實測輸出（<code>results.csv</code> / <code>dr_results/</code>），零虛構數據。
+  </footer>
+
+  <script>
+    const DATA = {"repo_url": "https://github.com/muicatea/G150A011_CreditCardAnomalyDetection_20261229_AGY", "pages_url": "https://muicatea.github.io/G150A011_CreditCardAnomalyDetection_20261229_AGY/", "results": [{"Model": "LogisticRegression", "Strategy": "Original", "PR-AUC": 0.741382, "ROC-AUC": 0.960549, "F1": 0.716763, "Precision": 0.826667, "Recall": 0.632653, "TP": 62, "FP": 13, "FN": 36, "TN": 56851, "Train_Time_s": 0.207, "Predict_Time_s": 0.0022, "Resample_Time_s": 0.0, "Total_Time_s": 0.2092, "Train_Rows": 227845, "Train_Pos": 394}, {"Model": "KNN", "Strategy": "Original", "PR-AUC": 0.841354, "ROC-AUC": 0.943743, "F1": 0.858696, "Precision": 0.918605, "Recall": 0.806122, "TP": 79, "FP": 7, "FN": 19, "TN": 56857, "Train_Time_s": 0.0181, "Predict_Time_s": 16.3074, "Resample_Time_s": 0.0, "Total_Time_s": 16.3256, "Train_Rows": 227845, "Train_Pos": 394}, {"Model": "NaiveBayes", "Strategy": "Original", "PR-AUC": 0.082409, "ROC-AUC": 0.963248, "F1": 0.109934, "Precision": 0.058782, "Recall": 0.846939, "TP": 83, "FP": 1329, "FN": 15, "TN": 55535, "Train_Time_s": 0.0994, "Predict_Time_s": 0.0347, "Resample_Time_s": 0.0, "Total_Time_s": 0.1341, "Train_Rows": 227845, "Train_Pos": 394}, {"Model": "DecisionTree", "Strategy": "Original", "PR-AUC": 0.561032, "ROC-AUC": 0.872238, "F1": 0.748718, "Precision": 0.752577, "Recall": 0.744898, "TP": 73, "FP": 24, "FN": 25, "TN": 56840, "Train_Time_s": 20.4386, "Predict_Time_s": 0.0166, "Resample_Time_s": 0.0, "Total_Time_s": 20.4552, "Train_Rows": 227845, "Train_Pos": 394}, {"Model": "RandomForest", "Strategy": "Original", "PR-AUC": 0.873391, "ROC-AUC": 0.963027, "F1": 0.874317, "Precision": 0.941176, "Recall": 0.816327, "TP": 80, "FP": 5, "FN": 18, "TN": 56859, "Train_Time_s": 58.3015, "Predict_Time_s": 0.3273, "Resample_Time_s": 0.0, "Total_Time_s": 58.6287, "Train_Rows": 227845, "Train_Pos": 394}, {"Model": "ExtraTrees", "Strategy": "Original", "PR-AUC": 0.876195, "ROC-AUC": 0.957694, "F1": 0.891304, "Precision": 0.953488, "Recall": 0.836735, "TP": 82, "FP": 4, "FN": 16, "TN": 56860, "Train_Time_s": 12.8393, "Predict_Time_s": 0.3809, "Resample_Time_s": 0.0, "Total_Time_s": 13.2202, "Train_Rows": 227845, "Train_Pos": 394}, {"Model": "AdaBoost", "Strategy": "Original", "PR-AUC": 0.724277, "ROC-AUC": 0.97923, "F1": 0.72, "Precision": 0.705882, "Recall": 0.734694, "TP": 72, "FP": 30, "FN": 26, "TN": 56834, "Train_Time_s": 114.3841, "Predict_Time_s": 0.5564, "Resample_Time_s": 0.0, "Total_Time_s": 114.9405, "Train_Rows": 227845, "Train_Pos": 394}, {"Model": "HistGradientBoosting", "Strategy": "Original", "PR-AUC": 0.506549, "ROC-AUC": 0.806885, "F1": 0.608333, "Precision": 0.514085, "Recall": 0.744898, "TP": 73, "FP": 69, "FN": 25, "TN": 56795, "Train_Time_s": 0.5332, "Predict_Time_s": 0.0121, "Resample_Time_s": 0.0, "Total_Time_s": 0.5453, "Train_Rows": 227845, "Train_Pos": 394}, {"Model": "XGBoost", "Strategy": "Original", "PR-AUC": 0.844325, "ROC-AUC": 0.961065, "F1": 0.857143, "Precision": 0.928571, "Recall": 0.795918, "TP": 78, "FP": 6, "FN": 20, "TN": 56858, "Train_Time_s": 6.4332, "Predict_Time_s": 0.0415, "Resample_Time_s": 0.0, "Total_Time_s": 6.4747, "Train_Rows": 227845, "Train_Pos": 394}, {"Model": "LightGBM", "Strategy": "Original", "PR-AUC": 0.352304, "ROC-AUC": 0.77518, "F1": 0.582418, "Precision": 0.630952, "Recall": 0.540816, "TP": 53, "FP": 31, "FN": 45, "TN": 56833, "Train_Time_s": 2.5142, "Predict_Time_s": 0.2314, "Resample_Time_s": 0.0, "Total_Time_s": 2.7456, "Train_Rows": 227845, "Train_Pos": 394}, {"Model": "LogisticRegression", "Strategy": "SMOTE", "PR-AUC": 0.724469, "ROC-AUC": 0.970843, "F1": 0.108761, "Precision": 0.057803, "Recall": 0.918367, "TP": 90, "FP": 1467, "FN": 8, "TN": 55397, "Train_Time_s": 1.1953, "Predict_Time_s": 0.0038, "Resample_Time_s": 0.1748, "Total_Time_s": 1.374, "Train_Rows": 454902, "Train_Pos": 227451}, {"Model": "KNN", "Strategy": "SMOTE", "PR-AUC": 0.584669, "ROC-AUC": 0.948415, "F1": 0.583051, "Precision": 0.436548, "Recall": 0.877551, "TP": 86, "FP": 111, "FN": 12, "TN": 56753, "Train_Time_s": 0.0165, "Predict_Time_s": 43.0113, "Resample_Time_s": 0.1748, "Total_Time_s": 43.2026, "Train_Rows": 454902, "Train_Pos": 227451}, {"Model": "NaiveBayes", "Strategy": "SMOTE", "PR-AUC": 0.087355, "ROC-AUC": 0.964582, "F1": 0.105521, "Precision": 0.056136, "Recall": 0.877551, "TP": 86, "FP": 1446, "FN": 12, "TN": 55418, "Train_Time_s": 0.226, "Predict_Time_s": 0.0356, "Resample_Time_s": 0.1748, "Total_Time_s": 0.4364, "Train_Rows": 454902, "Train_Pos": 227451}, {"Model": "DecisionTree", "Strategy": "SMOTE", "PR-AUC": 0.310625, "ROC-AUC": 0.89182, "F1": 0.525597, "Precision": 0.394872, "Recall": 0.785714, "TP": 77, "FP": 118, "FN": 21, "TN": 56746, "Train_Time_s": 33.5699, "Predict_Time_s": 0.0118, "Resample_Time_s": 0.1748, "Total_Time_s": 33.7566, "Train_Rows": 454902, "Train_Pos": 227451}, {"Model": "RandomForest", "Strategy": "SMOTE", "PR-AUC": 0.872331, "ROC-AUC": 0.968451, "F1": 0.84375, "Precision": 0.861702, "Recall": 0.826531, "TP": 81, "FP": 13, "FN": 17, "TN": 56851, "Train_Time_s": 100.0806, "Predict_Time_s": 0.2844, "Resample_Time_s": 0.1748, "Total_Time_s": 100.5398, "Train_Rows": 454902, "Train_Pos": 227451}, {"Model": "ExtraTrees", "Strategy": "SMOTE", "PR-AUC": 0.876618, "ROC-AUC": 0.982586, "F1": 0.873684, "Precision": 0.902174, "Recall": 0.846939, "TP": 83, "FP": 9, "FN": 15, "TN": 56855, "Train_Time_s": 25.0402, "Predict_Time_s": 0.4216, "Resample_Time_s": 0.1748, "Total_Time_s": 25.6367, "Train_Rows": 454902, "Train_Pos": 227451}, {"Model": "AdaBoost", "Strategy": "SMOTE", "PR-AUC": 0.793715, "ROC-AUC": 0.973708, "F1": 0.095802, "Precision": 0.050568, "Recall": 0.908163, "TP": 89, "FP": 1671, "FN": 9, "TN": 55193, "Train_Time_s": 237.4036, "Predict_Time_s": 0.5496, "Resample_Time_s": 0.1748, "Total_Time_s": 238.128, "Train_Rows": 454902, "Train_Pos": 227451}, {"Model": "HistGradientBoosting", "Strategy": "SMOTE", "PR-AUC": 0.74952, "ROC-AUC": 0.93149, "F1": 0.590406, "Precision": 0.462428, "Recall": 0.816327, "TP": 80, "FP": 93, "FN": 18, "TN": 56771, "Train_Time_s": 5.1519, "Predict_Time_s": 0.1883, "Resample_Time_s": 0.1748, "Total_Time_s": 5.5151, "Train_Rows": 454902, "Train_Pos": 227451}, {"Model": "XGBoost", "Strategy": "SMOTE", "PR-AUC": 0.864974, "ROC-AUC": 0.979645, "F1": 0.705882, "Precision": 0.6, "Recall": 0.857143, "TP": 84, "FP": 56, "FN": 14, "TN": 56808, "Train_Time_s": 10.0239, "Predict_Time_s": 0.0459, "Resample_Time_s": 0.1748, "Total_Time_s": 10.2446, "Train_Rows": 454902, "Train_Pos": 227451}, {"Model": "LightGBM", "Strategy": "SMOTE", "PR-AUC": 0.789445, "ROC-AUC": 0.960023, "F1": 0.764977, "Precision": 0.697479, "Recall": 0.846939, "TP": 83, "FP": 36, "FN": 15, "TN": 56828, "Train_Time_s": 6.2484, "Predict_Time_s": 0.3218, "Resample_Time_s": 0.1748, "Total_Time_s": 6.745, "Train_Rows": 454902, "Train_Pos": 227451}, {"Model": "LogisticRegression", "Strategy": "ADASYN", "PR-AUC": 0.73042, "ROC-AUC": 0.973397, "F1": 0.036593, "Precision": 0.018668, "Recall": 0.918367, "TP": 90, "FP": 4731, "FN": 8, "TN": 52133, "Train_Time_s": 1.2183, "Predict_Time_s": 0.0036, "Resample_Time_s": 0.3381, "Total_Time_s": 1.56, "Train_Rows": 454908, "Train_Pos": 227457}, {"Model": "KNN", "Strategy": "ADASYN", "PR-AUC": 0.576543, "ROC-AUC": 0.948401, "F1": 0.581081, "Precision": 0.434343, "Recall": 0.877551, "TP": 86, "FP": 112, "FN": 12, "TN": 56752, "Train_Time_s": 0.0286, "Predict_Time_s": 43.7501, "Resample_Time_s": 0.3381, "Total_Time_s": 44.1168, "Train_Rows": 454908, "Train_Pos": 227457}, {"Model": "NaiveBayes", "Strategy": "ADASYN", "PR-AUC": 0.090195, "ROC-AUC": 0.964425, "F1": 0.067836, "Precision": 0.035266, "Recall": 0.887755, "TP": 87, "FP": 2380, "FN": 11, "TN": 54484, "Train_Time_s": 0.1979, "Predict_Time_s": 0.0372, "Resample_Time_s": 0.3381, "Total_Time_s": 0.5732, "Train_Rows": 454908, "Train_Pos": 227457}, {"Model": "DecisionTree", "Strategy": "ADASYN", "PR-AUC": 0.231888, "ROC-AUC": 0.840685, "F1": 0.452703, "Precision": 0.338384, "Recall": 0.683673, "TP": 67, "FP": 131, "FN": 31, "TN": 56733, "Train_Time_s": 37.3642, "Predict_Time_s": 0.0107, "Resample_Time_s": 0.3381, "Total_Time_s": 37.713, "Train_Rows": 454908, "Train_Pos": 227457}, {"Model": "RandomForest", "Strategy": "ADASYN", "PR-AUC": 0.862667, "ROC-AUC": 0.963772, "F1": 0.816754, "Precision": 0.83871, "Recall": 0.795918, "TP": 78, "FP": 15, "FN": 20, "TN": 56849, "Train_Time_s": 103.6243, "Predict_Time_s": 0.2394, "Resample_Time_s": 0.3381, "Total_Time_s": 104.2018, "Train_Rows": 454908, "Train_Pos": 227457}, {"Model": "ExtraTrees", "Strategy": "ADASYN", "PR-AUC": 0.87404, "ROC-AUC": 0.957377, "F1": 0.878307, "Precision": 0.912088, "Recall": 0.846939, "TP": 83, "FP": 8, "FN": 15, "TN": 56856, "Train_Time_s": 25.988, "Predict_Time_s": 0.4291, "Resample_Time_s": 0.3381, "Total_Time_s": 26.7552, "Train_Rows": 454908, "Train_Pos": 227457}, {"Model": "AdaBoost", "Strategy": "ADASYN", "PR-AUC": 0.564625, "ROC-AUC": 0.975165, "F1": 0.03919, "Precision": 0.020018, "Recall": 0.928571, "TP": 91, "FP": 4455, "FN": 7, "TN": 52409, "Train_Time_s": 234.719, "Predict_Time_s": 0.5542, "Resample_Time_s": 0.3381, "Total_Time_s": 235.6113, "Train_Rows": 454908, "Train_Pos": 227457}, {"Model": "HistGradientBoosting", "Strategy": "ADASYN", "PR-AUC": 0.816893, "ROC-AUC": 0.965099, "F1": 0.50303, "Precision": 0.357759, "Recall": 0.846939, "TP": 83, "FP": 149, "FN": 15, "TN": 56715, "Train_Time_s": 4.7402, "Predict_Time_s": 0.1459, "Resample_Time_s": 0.3381, "Total_Time_s": 5.2242, "Train_Rows": 454908, "Train_Pos": 227457}, {"Model": "XGBoost", "Strategy": "ADASYN", "PR-AUC": 0.845833, "ROC-AUC": 0.979347, "F1": 0.661417, "Precision": 0.538462, "Recall": 0.857143, "TP": 84, "FP": 72, "FN": 14, "TN": 56792, "Train_Time_s": 7.5047, "Predict_Time_s": 0.0425, "Resample_Time_s": 0.3381, "Total_Time_s": 7.8854, "Train_Rows": 454908, "Train_Pos": 227457}, {"Model": "LightGBM", "Strategy": "ADASYN", "PR-AUC": 0.82265, "ROC-AUC": 0.922133, "F1": 0.733032, "Precision": 0.658537, "Recall": 0.826531, "TP": 81, "FP": 42, "FN": 17, "TN": 56822, "Train_Time_s": 5.0665, "Predict_Time_s": 0.2995, "Resample_Time_s": 0.3381, "Total_Time_s": 5.7041, "Train_Rows": 454908, "Train_Pos": 227457}], "eda": {"total_rows": 284807, "total_cols": 31, "n_features": 30, "missing": 0, "duplicates": 1081, "duplicate_fraud": 19, "n_normal": 284315, "n_fraud": 492, "imbalance_ratio": 577.88, "fraud_pct": 0.1727, "train_rows": 227845, "train_fraud": 394, "test_rows": 56962, "test_fraud": 98, "amount": {"all": {"min": 0.0, "median": 22.0, "mean": 88.35, "p95": 365.0, "max": 25691.16}, "normal": {"min": 0.0, "median": 22.0, "mean": 88.29, "p95": 364.41, "max": 25691.16}, "fraud": {"min": 0.0, "median": 9.25, "mean": 122.21, "p95": 640.9, "max": 2125.87}}, "time": {"min_sec": 0.0, "max_sec": 172792.0, "hours": 48.0}, "top_correlations": [{"feature": "V17", "corr": -0.3265}, {"feature": "V14", "corr": -0.3025}, {"feature": "V12", "corr": -0.2606}, {"feature": "V10", "corr": -0.2169}, {"feature": "V16", "corr": -0.1965}, {"feature": "V3", "corr": -0.193}, {"feature": "V7", "corr": -0.1873}, {"feature": "V11", "corr": 0.1549}, {"feature": "V4", "corr": 0.1334}, {"feature": "V18", "corr": -0.1115}]}, "dr_meta": {"top3": [{"Model": "ExtraTrees", "Strategy": "SMOTE"}, {"Model": "ExtraTrees", "Strategy": "Original"}, {"Model": "ExtraTrees", "Strategy": "ADASYN"}], "pca_variance": {"k_2": 0.1214, "k_5": 0.2233, "k_10": 0.3911, "k_15": 0.5581, "k_20": 0.7245, "k_90pct": 26, "k_95pct": 27, "k_99pct": 29}, "subsample": {"total": 10000, "fraud": 492, "normal": 9508, "train": 8000, "test": 2000, "test_fraud": 98}}, "full_dr": [{"Model": "ExtraTrees", "Strategy": "SMOTE", "Method": "Baseline", "n_components": 30, "DR_Fit_Time_s": 0.0, "PR-AUC": 0.876618, "ROC-AUC": 0.982586, "F1": 0.873684, "Precision": 0.902174, "Recall": 0.846939, "TP": 83, "FP": 9, "FN": 15, "TN": 56855, "Resample_Time_s": 0.1748, "Train_Time_s": 25.0402, "Predict_Time_s": 0.4216, "Explained_Var": 1.0}, {"Model": "ExtraTrees", "Strategy": "Original", "Method": "Baseline", "n_components": 30, "DR_Fit_Time_s": 0.0, "PR-AUC": 0.876195, "ROC-AUC": 0.957694, "F1": 0.891304, "Precision": 0.953488, "Recall": 0.836735, "TP": 82, "FP": 4, "FN": 16, "TN": 56860, "Resample_Time_s": 0.0, "Train_Time_s": 12.8393, "Predict_Time_s": 0.3809, "Explained_Var": 1.0}, {"Model": "ExtraTrees", "Strategy": "ADASYN", "Method": "Baseline", "n_components": 30, "DR_Fit_Time_s": 0.0, "PR-AUC": 0.87404, "ROC-AUC": 0.957377, "F1": 0.878307, "Precision": 0.912088, "Recall": 0.846939, "TP": 83, "FP": 8, "FN": 15, "TN": 56856, "Resample_Time_s": 0.3381, "Train_Time_s": 25.988, "Predict_Time_s": 0.4291, "Explained_Var": 1.0}, {"Model": "ExtraTrees", "Strategy": "SMOTE", "Method": "PCA", "n_components": 2, "DR_Fit_Time_s": 0.033, "PR-AUC": 0.022976, "ROC-AUC": 0.724689, "F1": 0.011987, "Precision": 0.006106, "Recall": 0.326531, "TP": 32, "FP": 5209, "FN": 66, "TN": 51655, "Resample_Time_s": 0.043, "Train_Time_s": 9.499, "Predict_Time_s": 0.992, "Explained_Var": 0.1214}, {"Model": "ExtraTrees", "Strategy": "Original", "Method": "PCA", "n_components": 2, "DR_Fit_Time_s": 0.033, "PR-AUC": 0.097148, "ROC-AUC": 0.604992, "F1": 0.152542, "Precision": 0.45, "Recall": 0.091837, "TP": 9, "FP": 11, "FN": 89, "TN": 56853, "Resample_Time_s": 0.0, "Train_Time_s": 2.957, "Predict_Time_s": 0.478, "Explained_Var": 0.1214}, {"Model": "ExtraTrees", "Strategy": "ADASYN", "Method": "PCA", "n_components": 2, "DR_Fit_Time_s": 0.033, "PR-AUC": 0.02124, "ROC-AUC": 0.719396, "F1": 0.011526, "Precision": 0.00587, "Recall": 0.316327, "TP": 31, "FP": 5250, "FN": 67, "TN": 51614, "Resample_Time_s": 0.119, "Train_Time_s": 8.004, "Predict_Time_s": 0.977, "Explained_Var": 0.1214}, {"Model": "ExtraTrees", "Strategy": "SMOTE", "Method": "PCA", "n_components": 5, "DR_Fit_Time_s": 0.054, "PR-AUC": 0.328548, "ROC-AUC": 0.888092, "F1": 0.260563, "Precision": 0.198925, "Recall": 0.377551, "TP": 37, "FP": 149, "FN": 61, "TN": 56715, "Resample_Time_s": 0.058, "Train_Time_s": 12.168, "Predict_Time_s": 0.703, "Explained_Var": 0.2233}, {"Model": "ExtraTrees", "Strategy": "Original", "Method": "PCA", "n_components": 5, "DR_Fit_Time_s": 0.054, "PR-AUC": 0.360125, "ROC-AUC": 0.7987, "F1": 0.403226, "Precision": 0.961538, "Recall": 0.255102, "TP": 25, "FP": 1, "FN": 73, "TN": 56863, "Resample_Time_s": 0.0, "Train_Time_s": 5.052, "Predict_Time_s": 0.486, "Explained_Var": 0.2233}, {"Model": "ExtraTrees", "Strategy": "ADASYN", "Method": "PCA", "n_components": 5, "DR_Fit_Time_s": 0.054, "PR-AUC": 0.330991, "ROC-AUC": 0.882138, "F1": 0.245614, "Precision": 0.187166, "Recall": 0.357143, "TP": 35, "FP": 152, "FN": 63, "TN": 56712, "Resample_Time_s": 0.151, "Train_Time_s": 10.539, "Predict_Time_s": 0.704, "Explained_Var": 0.2233}, {"Model": "ExtraTrees", "Strategy": "SMOTE", "Method": "PCA", "n_components": 10, "DR_Fit_Time_s": 0.051, "PR-AUC": 0.810677, "ROC-AUC": 0.964667, "F1": 0.808989, "Precision": 0.9, "Recall": 0.734694, "TP": 72, "FP": 8, "FN": 26, "TN": 56856, "Resample_Time_s": 0.075, "Train_Time_s": 15.283, "Predict_Time_s": 0.511, "Explained_Var": 0.3911}, {"Model": "ExtraTrees", "Strategy": "Original", "Method": "PCA", "n_components": 10, "DR_Fit_Time_s": 0.051, "PR-AUC": 0.80458, "ROC-AUC": 0.940846, "F1": 0.692308, "Precision": 0.931034, "Recall": 0.55102, "TP": 54, "FP": 4, "FN": 44, "TN": 56860, "Resample_Time_s": 0.0, "Train_Time_s": 6.565, "Predict_Time_s": 0.421, "Explained_Var": 0.3911}, {"Model": "ExtraTrees", "Strategy": "ADASYN", "Method": "PCA", "n_components": 10, "DR_Fit_Time_s": 0.051, "PR-AUC": 0.815775, "ROC-AUC": 0.958604, "F1": 0.808989, "Precision": 0.9, "Recall": 0.734694, "TP": 72, "FP": 8, "FN": 26, "TN": 56856, "Resample_Time_s": 0.324, "Train_Time_s": 13.815, "Predict_Time_s": 0.502, "Explained_Var": 0.3911}, {"Model": "ExtraTrees", "Strategy": "SMOTE", "Method": "PCA", "n_components": 15, "DR_Fit_Time_s": 0.055, "PR-AUC": 0.83957, "ROC-AUC": 0.980773, "F1": 0.839779, "Precision": 0.915663, "Recall": 0.77551, "TP": 76, "FP": 7, "FN": 22, "TN": 56857, "Resample_Time_s": 0.101, "Train_Time_s": 17.378, "Predict_Time_s": 0.507, "Explained_Var": 0.5581}, {"Model": "ExtraTrees", "Strategy": "Original", "Method": "PCA", "n_components": 15, "DR_Fit_Time_s": 0.055, "PR-AUC": 0.835826, "ROC-AUC": 0.941187, "F1": 0.745342, "Precision": 0.952381, "Recall": 0.612245, "TP": 60, "FP": 3, "FN": 38, "TN": 56861, "Resample_Time_s": 0.0, "Train_Time_s": 7.476, "Predict_Time_s": 0.435, "Explained_Var": 0.5581}, {"Model": "ExtraTrees", "Strategy": "ADASYN", "Method": "PCA", "n_components": 15, "DR_Fit_Time_s": 0.055, "PR-AUC": 0.832594, "ROC-AUC": 0.973475, "F1": 0.820225, "Precision": 0.9125, "Recall": 0.744898, "TP": 73, "FP": 7, "FN": 25, "TN": 56857, "Resample_Time_s": 0.835, "Train_Time_s": 16.307, "Predict_Time_s": 0.519, "Explained_Var": 0.5581}, {"Model": "ExtraTrees", "Strategy": "SMOTE", "Method": "PCA", "n_components": 20, "DR_Fit_Time_s": 0.063, "PR-AUC": 0.849115, "ROC-AUC": 0.967349, "F1": 0.830601, "Precision": 0.894118, "Recall": 0.77551, "TP": 76, "FP": 9, "FN": 22, "TN": 56855, "Resample_Time_s": 0.16, "Train_Time_s": 21.476, "Predict_Time_s": 0.458, "Explained_Var": 0.7245}, {"Model": "ExtraTrees", "Strategy": "Original", "Method": "PCA", "n_components": 20, "DR_Fit_Time_s": 0.063, "PR-AUC": 0.841154, "ROC-AUC": 0.951478, "F1": 0.753086, "Precision": 0.953125, "Recall": 0.622449, "TP": 61, "FP": 3, "FN": 37, "TN": 56861, "Resample_Time_s": 0.0, "Train_Time_s": 9.511, "Predict_Time_s": 0.398, "Explained_Var": 0.7245}, {"Model": "ExtraTrees", "Strategy": "ADASYN", "Method": "PCA", "n_components": 20, "DR_Fit_Time_s": 0.063, "PR-AUC": 0.840001, "ROC-AUC": 0.975354, "F1": 0.835165, "Precision": 0.904762, "Recall": 0.77551, "TP": 76, "FP": 8, "FN": 22, "TN": 56856, "Resample_Time_s": 0.243, "Train_Time_s": 20.711, "Predict_Time_s": 0.451, "Explained_Var": 0.7245}, {"Model": "ExtraTrees", "Strategy": "SMOTE", "Method": "UMAP", "n_components": 2, "DR_Fit_Time_s": 206.438, "PR-AUC": 0.402417, "ROC-AUC": 0.889493, "F1": 0.120586, "Precision": 0.065851, "Recall": 0.714286, "TP": 70, "FP": 993, "FN": 28, "TN": 55871, "Resample_Time_s": 0.038, "Train_Time_s": 4.92, "Predict_Time_s": 0.44, "Explained_Var": null}, {"Model": "ExtraTrees", "Strategy": "Original", "Method": "UMAP", "n_components": 2, "DR_Fit_Time_s": 206.438, "PR-AUC": 0.677767, "ROC-AUC": 0.861383, "F1": 0.706587, "Precision": 0.855072, "Recall": 0.602041, "TP": 59, "FP": 10, "FN": 39, "TN": 56854, "Resample_Time_s": 0.0, "Train_Time_s": 2.068, "Predict_Time_s": 0.258, "Explained_Var": null}, {"Model": "ExtraTrees", "Strategy": "ADASYN", "Method": "UMAP", "n_components": 2, "DR_Fit_Time_s": 206.438, "PR-AUC": 0.242736, "ROC-AUC": 0.898911, "F1": 0.080181, "Precision": 0.042439, "Recall": 0.72449, "TP": 71, "FP": 1602, "FN": 27, "TN": 55262, "Resample_Time_s": 0.123, "Train_Time_s": 5.168, "Predict_Time_s": 0.47, "Explained_Var": null}, {"Model": "ExtraTrees", "Strategy": "SMOTE", "Method": "UMAP", "n_components": 10, "DR_Fit_Time_s": 50.551, "PR-AUC": 0.639045, "ROC-AUC": 0.88416, "F1": 0.491228, "Precision": 0.374332, "Recall": 0.714286, "TP": 70, "FP": 117, "FN": 28, "TN": 56747, "Resample_Time_s": 0.075, "Train_Time_s": 10.561, "Predict_Time_s": 0.308, "Explained_Var": null}, {"Model": "ExtraTrees", "Strategy": "Original", "Method": "UMAP", "n_components": 10, "DR_Fit_Time_s": 50.551, "PR-AUC": 0.659493, "ROC-AUC": 0.875649, "F1": 0.722892, "Precision": 0.882353, "Recall": 0.612245, "TP": 60, "FP": 8, "FN": 38, "TN": 56856, "Resample_Time_s": 0.0, "Train_Time_s": 4.503, "Predict_Time_s": 0.252, "Explained_Var": null}, {"Model": "ExtraTrees", "Strategy": "ADASYN", "Method": "UMAP", "n_components": 10, "DR_Fit_Time_s": 50.551, "PR-AUC": 0.628629, "ROC-AUC": 0.889741, "F1": 0.472222, "Precision": 0.357895, "Recall": 0.693878, "TP": 68, "FP": 122, "FN": 30, "TN": 56742, "Resample_Time_s": 0.285, "Train_Time_s": 11.158, "Predict_Time_s": 0.307, "Explained_Var": null}], "sub_models": [{"Model": "ExtraTrees", "Strategy": "SMOTE", "Method": "Baseline_30D", "n_components": 30, "DR_Fit_Time_s": 0.0, "PR-AUC": 0.950836, "ROC-AUC": 0.98305, "F1": 0.920635, "Precision": 0.956044, "Recall": 0.887755, "TP": 87, "FP": 4, "FN": 11, "TN": 1898, "Resample_Time_s": 0.014, "Train_Time_s": 0.364, "Predict_Time_s": 0.042}, {"Model": "ExtraTrees", "Strategy": "Original", "Method": "Baseline_30D", "n_components": 30, "DR_Fit_Time_s": 0.0, "PR-AUC": 0.939274, "ROC-AUC": 0.979184, "F1": 0.923077, "Precision": 1.0, "Recall": 0.857143, "TP": 84, "FP": 0, "FN": 14, "TN": 1902, "Resample_Time_s": 0.0, "Train_Time_s": 0.29, "Predict_Time_s": 0.056}, {"Model": "ExtraTrees", "Strategy": "ADASYN", "Method": "Baseline_30D", "n_components": 30, "DR_Fit_Time_s": 0.0, "PR-AUC": 0.939683, "ROC-AUC": 0.983173, "F1": 0.920635, "Precision": 0.956044, "Recall": 0.887755, "TP": 87, "FP": 4, "FN": 11, "TN": 1898, "Resample_Time_s": 0.025, "Train_Time_s": 0.432, "Predict_Time_s": 0.043}, {"Model": "ExtraTrees", "Strategy": "SMOTE", "Method": "PCA", "n_components": 2, "DR_Fit_Time_s": 0.002, "PR-AUC": 0.884643, "ROC-AUC": 0.958438, "F1": 0.641509, "Precision": 0.508982, "Recall": 0.867347, "TP": 85, "FP": 82, "FN": 13, "TN": 1820, "Resample_Time_s": 0.006, "Train_Time_s": 0.233, "Predict_Time_s": 0.068}, {"Model": "ExtraTrees", "Strategy": "Original", "Method": "PCA", "n_components": 2, "DR_Fit_Time_s": 0.002, "PR-AUC": 0.866428, "ROC-AUC": 0.929572, "F1": 0.879121, "Precision": 0.952381, "Recall": 0.816327, "TP": 80, "FP": 4, "FN": 18, "TN": 1898, "Resample_Time_s": 0.0, "Train_Time_s": 0.183, "Predict_Time_s": 0.045}, {"Model": "ExtraTrees", "Strategy": "ADASYN", "Method": "PCA", "n_components": 2, "DR_Fit_Time_s": 0.002, "PR-AUC": 0.758682, "ROC-AUC": 0.942386, "F1": 0.374737, "Precision": 0.236074, "Recall": 0.908163, "TP": 89, "FP": 288, "FN": 9, "TN": 1614, "Resample_Time_s": 0.007, "Train_Time_s": 0.288, "Predict_Time_s": 0.05}, {"Model": "ExtraTrees", "Strategy": "SMOTE", "Method": "UMAP", "n_components": 2, "DR_Fit_Time_s": 12.275, "PR-AUC": 0.775045, "ROC-AUC": 0.938708, "F1": 0.610687, "Precision": 0.487805, "Recall": 0.816327, "TP": 80, "FP": 84, "FN": 18, "TN": 1818, "Resample_Time_s": 0.003, "Train_Time_s": 0.197, "Predict_Time_s": 0.043}, {"Model": "ExtraTrees", "Strategy": "Original", "Method": "UMAP", "n_components": 2, "DR_Fit_Time_s": 12.275, "PR-AUC": 0.823825, "ROC-AUC": 0.918292, "F1": 0.83871, "Precision": 0.886364, "Recall": 0.795918, "TP": 78, "FP": 10, "FN": 20, "TN": 1892, "Resample_Time_s": 0.0, "Train_Time_s": 0.188, "Predict_Time_s": 0.041}, {"Model": "ExtraTrees", "Strategy": "ADASYN", "Method": "UMAP", "n_components": 2, "DR_Fit_Time_s": 12.275, "PR-AUC": 0.694202, "ROC-AUC": 0.935597, "F1": 0.458564, "Precision": 0.314394, "Recall": 0.846939, "TP": 83, "FP": 181, "FN": 15, "TN": 1721, "Resample_Time_s": 0.007, "Train_Time_s": 0.237, "Predict_Time_s": 0.042}, {"Model": "ExtraTrees", "Strategy": "SMOTE", "Method": "t-SNE", "n_components": 2, "DR_Fit_Time_s": 37.336, "PR-AUC": 0.894547, "ROC-AUC": 0.966142, "F1": 0.747899, "Precision": 0.635714, "Recall": 0.908163, "TP": 89, "FP": 51, "FN": 9, "TN": 1851, "Resample_Time_s": 0.002, "Train_Time_s": 0.199, "Predict_Time_s": 0.042}, {"Model": "ExtraTrees", "Strategy": "Original", "Method": "t-SNE", "n_components": 2, "DR_Fit_Time_s": 37.336, "PR-AUC": 0.895274, "ROC-AUC": 0.952432, "F1": 0.870968, "Precision": 0.920455, "Recall": 0.826531, "TP": 81, "FP": 7, "FN": 17, "TN": 1895, "Resample_Time_s": 0.0, "Train_Time_s": 0.18, "Predict_Time_s": 0.054}, {"Model": "ExtraTrees", "Strategy": "ADASYN", "Method": "t-SNE", "n_components": 2, "DR_Fit_Time_s": 37.336, "PR-AUC": 0.815719, "ROC-AUC": 0.967515, "F1": 0.559748, "Precision": 0.404545, "Recall": 0.908163, "TP": 89, "FP": 131, "FN": 9, "TN": 1771, "Resample_Time_s": 0.019, "Train_Time_s": 0.232, "Predict_Time_s": 0.054}], "sub_quality": [{"Method": "PCA", "Fit_Time_s": 0.002, "Silhouette_Class": 0.8572, "Trustworthiness_15": 0.6416, "Normalized_Centroid_Dist": 4.7338}, {"Method": "UMAP", "Fit_Time_s": 12.275, "Silhouette_Class": 0.3617, "Trustworthiness_15": 0.9202, "Normalized_Centroid_Dist": 2.0515}, {"Method": "t-SNE", "Fit_Time_s": 37.336, "Silhouette_Class": 0.1968, "Trustworthiness_15": 0.9333, "Normalized_Centroid_Dist": 1.8996}], "docs": [{"model": "ExtraTrees", "zh": "極端隨機樹", "filename": "extra_trees.md", "best_pr_auc": 0.8766, "best_strategy": "SMOTE", "raw_url": "https://github.com/muicatea/G150A011_CreditCardAnomalyDetection_20261229_AGY/blob/main/algorithms/extra_trees.md", "markdown": "# Extra Trees（Extremely Randomized Trees，極端隨機樹）\n\n## 1. 演算法原理\n\nExtra Trees 是 Random Forest 的更高度隨機化變體，同樣屬於 Bagging 類集成樹模型，但有兩個關鍵差異：\n1. **不進行 Bootstrap 抽樣**：預設使用完整訓練集建立每棵樹（`bootstrap=False`），降低偏差。\n2. **完全隨機的切分閾值**：每個節點分裂時，針對隨機抽出的候選特徵，不再費時搜尋最佳切分點，而是**隨機產生切分閾值**，再從中挑出不純度下降最多的那一個。\n\n這讓單棵樹之間更不相關（進一步壓低變異數），同時省去大量排序與枚舉成本，使訓練速度大幅快於 Random Forest。\n\n## 2. 在信用卡詐欺偵測中的特性\n\n- **優點**：\n  - **本實驗全場總冠軍（包辦 PR-AUC 前 3 名！）**，且對 `Original`、`SMOTE`、`ADASYN` 三種採樣策略都展現極強的穩定性。\n  - 隨機切分閾值相當於天然的平滑正則化，在極端不平衡的連續特徵（如 V1–V28）上不容易過度追逐少數雜訊點。\n  - 訓練速度比 Random Forest **快約 4 倍**（12.8s vs 58.3s）。\n- **缺點**：可解釋性低於單棵樹；若資料中存在大量完全無關的噪音特徵，隨機切分可能會稀釋有效分裂機率。\n\n## 3. 本實驗設定與程式碼\n\n```python\nimport numpy as np\nimport pandas as pd\nfrom imblearn.over_sampling import ADASYN, SMOTE\nfrom sklearn.ensemble import ExtraTreesClassifier\nfrom sklearn.metrics import (\n    average_precision_score,\n    confusion_matrix,\n    f1_score,\n    precision_score,\n    recall_score,\n    roc_auc_score,\n)\nfrom sklearn.model_selection import train_test_split\nfrom sklearn.preprocessing import StandardScaler\n\nRANDOM_STATE = 42\n\ndf = pd.read_csv(\"creditcard.csv\")\nX = df.drop(columns=[\"Class\"]).to_numpy(dtype=np.float64)\ny = df[\"Class\"].to_numpy(dtype=np.int64)\n\nX_train, X_test, y_train, y_test = train_test_split(\n    X, y, test_size=0.2, stratify=y, random_state=RANDOM_STATE\n)\n\nscaler = StandardScaler()\nX_train_scaled = scaler.fit_transform(X_train)\nX_test_scaled = scaler.transform(X_test)\n\nsamplers = {\n    \"Original\": None,\n    \"SMOTE\": SMOTE(random_state=RANDOM_STATE),\n    \"ADASYN\": ADASYN(random_state=RANDOM_STATE),\n}\n\nfor strategy, sampler in samplers.items():\n    if sampler is None:\n        X_res, y_res = X_train_scaled, y_train\n    else:\n        X_res, y_res = sampler.fit_resample(X_train_scaled, y_train)\n\n    model = ExtraTreesClassifier(\n        n_estimators=100,\n        random_state=RANDOM_STATE,\n        n_jobs=-1,\n    )\n    model.fit(X_res, y_res)\n\n    y_proba = model.predict_proba(X_test_scaled)[:, 1]\n    y_pred = (y_proba >= 0.5).astype(np.int64)\n    tn, fp, fn, tp = confusion_matrix(y_test, y_pred).ravel()\n\n    print(\n        f\"{strategy:8s} | PR-AUC={average_precision_score(y_test, y_proba):.4f} \"\n        f\"ROC-AUC={roc_auc_score(y_test, y_proba):.4f} \"\n        f\"F1={f1_score(y_test, y_pred):.4f} \"\n        f\"P={precision_score(y_test, y_pred):.4f} \"\n        f\"R={recall_score(y_test, y_pred):.4f} \"\n        f\"TP={tp} FP={fp} FN={fn}\"\n    )\n```\n\n## 4. 實際實驗結果（取自 `results.csv`）\n\n| Strategy | 總排名 (PR-AUC) | PR-AUC | ROC-AUC | F1 | Precision | Recall | TP | FP | FN | TN | 訓練時間 (s) | 推論時間 (s) |\n| :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: |\n| SMOTE | **#1** | **0.8766** | **0.9826** | 0.8737 | 0.9022 | **0.8469** | **83** | 9 | **15** | 56,855 | 25.04 | 0.422 |\n| Original | **#2** | 0.8762 | 0.9577 | **0.8913** | **0.9535** | 0.8367 | 82 | **4** | 16 | 56,860 | **12.84** | 0.381 |\n| ADASYN | **#3** | 0.8740 | 0.9574 | 0.8783 | 0.9121 | **0.8469** | **83** | 8 | **15** | 56,856 | 25.99 | 0.429 |\n\n## 5. 結果分析與實務建議\n\n- **包辦全場 30 組 PR-AUC 前三名**：三種策略的 PR-AUC 全部穩居 `0.8740–0.8766`。\n- **SMOTE vs Original 的細微權衡**：\n  - `ExtraTrees | SMOTE` 拿下全場最高 **PR-AUC (`0.8766`)** 與全場最高 **ROC-AUC (`0.9826`)**，比 `Original` 多抓到 1 筆詐欺（TP=83 vs 82）。\n  - `ExtraTrees | Original` 則以 **F1 (`0.8913`)** 與 **Precision (`0.9535`)** 居冠（56,864 筆正常交易僅誤報 **4 筆**！），且訓練時間只需一半（12.84 秒）。\n- **實務建議**：在金融場景中若高度重視極低誤報與快速重訓，`ExtraTrees | Original` 是性價比最高的預設首選；若追求整體風險排序品質，則首選 `ExtraTrees | SMOTE` 並可進一步調整 `n_estimators` 與預測閾值。\n"}, {"model": "RandomForest", "zh": "隨機森林", "filename": "random_forest.md", "best_pr_auc": 0.8734, "best_strategy": "Original", "raw_url": "https://github.com/muicatea/G150A011_CreditCardAnomalyDetection_20261229_AGY/blob/main/algorithms/random_forest.md", "markdown": "# Random Forest（隨機森林）\n\n## 1. 演算法原理\n\n隨機森林屬於 **Bagging（Bootstrap Aggregating）** 集成學習演算法，同時訓練多棵決策樹並取其平均預測機率：\n\n$$\\hat{p}(y=1 \\mid \\mathbf{x}) = \\frac{1}{T}\\sum_{t=1}^T \\hat{p}_t(y=1 \\mid \\mathbf{x})$$\n\n它透過兩種隨機性來降低樹之間的相關性，進而大幅降低單棵決策樹的高變異數：\n1. **樣本隨機（Bootstrap）**：每棵樹從訓練集中有放回地抽樣。\n2. **特徵隨機**：每次節點分裂時，僅從隨機抽取的 $\\sqrt{D}$ 個特徵中尋找最佳切分點。\n\n## 2. 在信用卡詐欺偵測中的特性\n\n- **優點**：準確度與穩定性極高、對極端不平衡資料與合成噪點具有極強的耐受性、輸出連續機率排序品質優異、原生支援多核心平行運算。\n- **缺點**：在 22.7 萬–45.5 萬筆資料上，每次節點仍需枚舉候選切分點，訓練耗時明顯長於 `ExtraTrees` 與現代直方圖梯度提升樹（`XGBoost` / `LightGBM` / `HistGradientBoosting`）。\n\n## 3. 本實驗設定與程式碼\n\n```python\nimport numpy as np\nimport pandas as pd\nfrom imblearn.over_sampling import ADASYN, SMOTE\nfrom sklearn.ensemble import RandomForestClassifier\nfrom sklearn.metrics import (\n    average_precision_score,\n    confusion_matrix,\n    f1_score,\n    precision_score,\n    recall_score,\n    roc_auc_score,\n)\nfrom sklearn.model_selection import train_test_split\nfrom sklearn.preprocessing import StandardScaler\n\nRANDOM_STATE = 42\n\ndf = pd.read_csv(\"creditcard.csv\")\nX = df.drop(columns=[\"Class\"]).to_numpy(dtype=np.float64)\ny = df[\"Class\"].to_numpy(dtype=np.int64)\n\nX_train, X_test, y_train, y_test = train_test_split(\n    X, y, test_size=0.2, stratify=y, random_state=RANDOM_STATE\n)\n\nscaler = StandardScaler()\nX_train_scaled = scaler.fit_transform(X_train)\nX_test_scaled = scaler.transform(X_test)\n\nsamplers = {\n    \"Original\": None,\n    \"SMOTE\": SMOTE(random_state=RANDOM_STATE),\n    \"ADASYN\": ADASYN(random_state=RANDOM_STATE),\n}\n\nfor strategy, sampler in samplers.items():\n    if sampler is None:\n        X_res, y_res = X_train_scaled, y_train\n    else:\n        X_res, y_res = sampler.fit_resample(X_train_scaled, y_train)\n\n    model = RandomForestClassifier(\n        n_estimators=100,\n        random_state=RANDOM_STATE,\n        n_jobs=-1,\n    )\n    model.fit(X_res, y_res)\n\n    y_proba = model.predict_proba(X_test_scaled)[:, 1]\n    y_pred = (y_proba >= 0.5).astype(np.int64)\n    tn, fp, fn, tp = confusion_matrix(y_test, y_pred).ravel()\n\n    print(\n        f\"{strategy:8s} | PR-AUC={average_precision_score(y_test, y_proba):.4f} \"\n        f\"ROC-AUC={roc_auc_score(y_test, y_proba):.4f} \"\n        f\"F1={f1_score(y_test, y_pred):.4f} \"\n        f\"P={precision_score(y_test, y_pred):.4f} \"\n        f\"R={recall_score(y_test, y_pred):.4f} \"\n        f\"TP={tp} FP={fp} FN={fn}\"\n    )\n```\n\n## 4. 實際實驗結果（取自 `results.csv`）\n\n| Strategy | PR-AUC | ROC-AUC | F1 | Precision | Recall | TP | FP | FN | TN | 訓練時間 (s) | 推論時間 (s) |\n| :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: |\n| Original | **0.8734** | 0.9630 | **0.8743** | **0.9412** | 0.8163 | 80 | **5** | 18 | 56,859 | **58.30** | 0.327 |\n| SMOTE | 0.8723 | **0.9685** | 0.8438 | 0.8617 | **0.8265** | **81** | 13 | **17** | 56,851 | 100.08 | 0.284 |\n| ADASYN | 0.8627 | 0.9638 | 0.8168 | 0.8387 | 0.7959 | 78 | 15 | 20 | 56,849 | 103.62 | 0.239 |\n\n## 5. 結果分析與實務建議\n\n- **穩定強悍（Original 全場第 4 名 PR-AUC）**：相較於單棵決策樹（`0.5610`），Random Forest 在 `Original` 將 PR-AUC 大幅拉升 +0.312 至 **`0.8734`**，F1 達 `0.8743`，誤報壓低至僅 5 筆。\n- **SMOTE / ADASYN 邊際效益不顯著且成本加倍**：訓練時間從 58.3 秒增至 100–104 秒，PR-AUC 卻未超過 `Original`（SMOTE 微跌至 `0.8723`，ADASYN 跌至 `0.8627`），且在 `0.5` 閾值下 FP 從 5 筆增至 13–15 筆。不過 SMOTE 的 ROC-AUC 略升（`0.9685`）且多抓 1 筆詐欺。\n- **實務建議**：在 `creditcard.csv` 上 `Original` 已非常優秀，可增加 `n_estimators` 至 200–500 或考慮改用速度更快、PR-AUC 略高的 **`ExtraTrees`**。\n"}, {"model": "XGBoost", "zh": "極限梯度提升", "filename": "xgboost.md", "best_pr_auc": 0.865, "best_strategy": "SMOTE", "raw_url": "https://github.com/muicatea/G150A011_CreditCardAnomalyDetection_20261229_AGY/blob/main/algorithms/xgboost.md", "markdown": "# XGBoost（Extreme Gradient Boosting，極限梯度提升）\n\n## 1. 演算法原理\n\nXGBoost 是最具代表性的工程化二階梯度提升樹演算法。它對目標函數進行**二階泰勒展開**，並直接將樹的複雜度（葉節點數 $T$ 與葉權重 L2 範數）寫進正則化項：\n\n$$\\mathcal{L}^{(t)} \\approx \\sum_{i=1}^N \\left[g_i f_t(\\mathbf{x}_i) + \\frac{1}{2}h_i f_t(\\mathbf{x}_i)^2\\right] + \\gamma T + \\frac{1}{2}\\lambda \\sum_{j=1}^T w_j^2$$\n\n其中 $g_i$ 與 $h_i$ 分別為一階與二階梯度。本實驗採用 `tree_method=\"hist\"`，結合直方圖加速、L2 正則化與多核心平行運算，兼具極高速度與穩健泛化能力。\n\n## 2. 在信用卡詐欺偵測中的特性\n\n- **優點**：\n  - 在三種採樣策略上 PR-AUC **全部超過 `0.844`**，是唯一能與 `ExtraTrees` / `RandomForest` 並駕齊驅的 Boosting 模型！\n  - 訓練速度極快（6.4–10.0 秒，比 Random Forest 快 6–10 倍）。\n  - 內建 L2 正則化（`reg_lambda`）與 `min_child_weight` 限制，使其在 `Original` 極端不平衡下仍未像 `HistGradientBoosting` / `LightGBM` 預設參數那樣崩盤。\n- **缺點**：在 SMOTE / ADASYN 下，預設 `0.5` 閾值會讓 Precision 明顯下降（`0.9286` → `0.6000` / `0.5385`），需要重新調整閾值才能發揮高 PR-AUC 的潛力。\n\n## 3. 本實驗設定與程式碼\n\n```python\nimport numpy as np\nimport pandas as pd\nfrom imblearn.over_sampling import ADASYN, SMOTE\nfrom sklearn.metrics import (\n    average_precision_score,\n    confusion_matrix,\n    f1_score,\n    precision_score,\n    recall_score,\n    roc_auc_score,\n)\nfrom sklearn.model_selection import train_test_split\nfrom sklearn.preprocessing import StandardScaler\nfrom xgboost import XGBClassifier\n\nRANDOM_STATE = 42\n\ndf = pd.read_csv(\"creditcard.csv\")\nX = df.drop(columns=[\"Class\"]).to_numpy(dtype=np.float64)\ny = df[\"Class\"].to_numpy(dtype=np.int64)\n\nX_train, X_test, y_train, y_test = train_test_split(\n    X, y, test_size=0.2, stratify=y, random_state=RANDOM_STATE\n)\n\nscaler = StandardScaler()\nX_train_scaled = scaler.fit_transform(X_train)\nX_test_scaled = scaler.transform(X_test)\n\nsamplers = {\n    \"Original\": None,\n    \"SMOTE\": SMOTE(random_state=RANDOM_STATE),\n    \"ADASYN\": ADASYN(random_state=RANDOM_STATE),\n}\n\nfor strategy, sampler in samplers.items():\n    if sampler is None:\n        X_res, y_res = X_train_scaled, y_train\n    else:\n        X_res, y_res = sampler.fit_resample(X_train_scaled, y_train)\n\n    model = XGBClassifier(\n        n_estimators=200,\n        max_depth=6,\n        learning_rate=0.1,\n        eval_metric=\"logloss\",\n        tree_method=\"hist\",\n        random_state=RANDOM_STATE,\n        n_jobs=-1,\n    )\n    model.fit(X_res, y_res)\n\n    y_proba = model.predict_proba(X_test_scaled)[:, 1]\n    y_pred = (y_proba >= 0.5).astype(np.int64)\n    tn, fp, fn, tp = confusion_matrix(y_test, y_pred).ravel()\n\n    print(\n        f\"{strategy:8s} | PR-AUC={average_precision_score(y_test, y_proba):.4f} \"\n        f\"ROC-AUC={roc_auc_score(y_test, y_proba):.4f} \"\n        f\"F1={f1_score(y_test, y_pred):.4f} \"\n        f\"P={precision_score(y_test, y_pred):.4f} \"\n        f\"R={recall_score(y_test, y_pred):.4f} \"\n        f\"TP={tp} FP={fp} FN={fn}\"\n    )\n```\n\n## 4. 實際實驗結果（取自 `results.csv`）\n\n| Strategy | PR-AUC | ROC-AUC | F1 | Precision | Recall | TP | FP | FN | TN | 訓練時間 (s) | 推論時間 (s) |\n| :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: |\n| Original | 0.8443 | 0.9611 | **0.8571** | **0.9286** | 0.7959 | 78 | **6** | 20 | 56,858 | **6.43** | 0.042 |\n| SMOTE | **0.8650** | **0.9796** | 0.7059 | 0.6000 | **0.8571** | **84** | 56 | **14** | 56,808 | 10.02 | 0.046 |\n| ADASYN | 0.8458 | 0.9793 | 0.6614 | 0.5385 | **0.8571** | **84** | 72 | **14** | 56,792 | 7.50 | 0.043 |\n\n## 5. 結果分析與實務建議\n\n- **整體表現極強且速度飛快**：`XGBoost | SMOTE` 位居全場 30 組 **PR-AUC 第 6 名（`0.8650`）**、**ROC-AUC 第 2 名（`0.9796`）**，且抓到 84 筆詐欺（超越 ExtraTrees 的 83 筆），訓練僅需 **10.02 秒**！\n- **閾值效應清晰可見**：`XGBoost | Original` 在 `0.5` 閾值下 F1 高達 `0.8571`（僅 6 筆誤報），而 `XGBoost | SMOTE` 因過採樣提升正類先驗機率，在 `0.5` 下 FP 升至 56 筆（F1 降至 `0.7059`）；若將閾值依驗證集 PR 曲線提高，F1 預期可進一步反超 `Original`。\n- **實務建議**：可嘗試 `scale_pos_weight`、降低 `learning_rate` 搭配早停（Early Stopping）、或對 `subsample` / `colsample_bytree` 做超參數搜尋，是極適合高吞吐線上詐欺偵測系統的引擎。\n"}, {"model": "LightGBM", "zh": "輕量梯度提升", "filename": "lightgbm.md", "best_pr_auc": 0.8226, "best_strategy": "ADASYN", "raw_url": "https://github.com/muicatea/G150A011_CreditCardAnomalyDetection_20261229_AGY/blob/main/algorithms/lightgbm.md", "markdown": "# LightGBM（Light Gradient Boosting Machine）\n\n## 1. 演算法原理\n\nLightGBM 是微軟開發的高效梯度提升框架，針對大規模資料導入三項關鍵最佳化：\n1. **直方圖演算法**：將連續特徵離散化分箱，降低記憶體佔用與分裂尋找時間。\n2. **Leaf-wise（葉子優先）生長策略**：不同於 XGBoost 預設的 Depth-wise（逐層生長），LightGBM 每次挑選**整體損失下降最大**的葉節點分裂，相同葉數下訓練誤差收斂更快。\n3. **GOSS / EFB**：透過梯度單邊採樣與互斥特徵捆綁進一步加速。\n\n## 2. 在信用卡詐欺偵測中的特性\n\n- **優點**：訓練與推論極快（2.5–6.2 秒）；搭配過採樣後效能大幅躍升（`ADASYN` 達 PR-AUC `0.8227`，`SMOTE` 達 F1 `0.7650`）。\n- **缺點**：**Leaf-wise 策略加上預設無正則化（`reg_lambda=0`, `num_leaves=31`, `learning_rate=0.1`, `n_estimators=200`）在極端不平衡的 `Original` 分佈上非常容易嚴重過擬合與梯度崩壞**（僅 394 筆正類容易在深葉節點造成極端機率更新），這也是本實驗 `LightGBM | Original` 明顯落後 `XGBoost | Original` 的主因。\n\n## 3. 本實驗設定與程式碼\n\n```python\nimport numpy as np\nimport pandas as pd\nfrom imblearn.over_sampling import ADASYN, SMOTE\nfrom lightgbm import LGBMClassifier\nfrom sklearn.metrics import (\n    average_precision_score,\n    confusion_matrix,\n    f1_score,\n    precision_score,\n    recall_score,\n    roc_auc_score,\n)\nfrom sklearn.model_selection import train_test_split\nfrom sklearn.preprocessing import StandardScaler\n\nRANDOM_STATE = 42\n\ndf = pd.read_csv(\"creditcard.csv\")\nX = df.drop(columns=[\"Class\"]).to_numpy(dtype=np.float64)\ny = df[\"Class\"].to_numpy(dtype=np.int64)\n\nX_train, X_test, y_train, y_test = train_test_split(\n    X, y, test_size=0.2, stratify=y, random_state=RANDOM_STATE\n)\n\nscaler = StandardScaler()\nX_train_scaled = scaler.fit_transform(X_train)\nX_test_scaled = scaler.transform(X_test)\n\nsamplers = {\n    \"Original\": None,\n    \"SMOTE\": SMOTE(random_state=RANDOM_STATE),\n    \"ADASYN\": ADASYN(random_state=RANDOM_STATE),\n}\n\nfor strategy, sampler in samplers.items():\n    if sampler is None:\n        X_res, y_res = X_train_scaled, y_train\n    else:\n        X_res, y_res = sampler.fit_resample(X_train_scaled, y_train)\n\n    model = LGBMClassifier(\n        n_estimators=200,\n        random_state=RANDOM_STATE,\n        n_jobs=-1,\n        verbose=-1,\n    )\n    model.fit(X_res, y_res)\n\n    y_proba = model.predict_proba(X_test_scaled)[:, 1]\n    y_pred = (y_proba >= 0.5).astype(np.int64)\n    tn, fp, fn, tp = confusion_matrix(y_test, y_pred).ravel()\n\n    print(\n        f\"{strategy:8s} | PR-AUC={average_precision_score(y_test, y_proba):.4f} \"\n        f\"ROC-AUC={roc_auc_score(y_test, y_proba):.4f} \"\n        f\"F1={f1_score(y_test, y_pred):.4f} \"\n        f\"P={precision_score(y_test, y_pred):.4f} \"\n        f\"R={recall_score(y_test, y_pred):.4f} \"\n        f\"TP={tp} FP={fp} FN={fn}\"\n    )\n```\n\n## 4. 實際實驗結果（取自 `results.csv`）\n\n| Strategy | PR-AUC | ROC-AUC | F1 | Precision | Recall | TP | FP | FN | TN | 訓練時間 (s) | 推論時間 (s) |\n| :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: |\n| Original | 0.3523 | 0.7752 | 0.5824 | 0.6310 | 0.5408 | 53 | **31** | 45 | 56,833 | **2.51** | 0.231 |\n| SMOTE | 0.7894 | **0.9600** | **0.7650** | **0.6975** | **0.8469** | **83** | 36 | **15** | 56,828 | 6.25 | 0.322 |\n| ADASYN | **0.8227** | 0.9221 | 0.7330 | 0.6585 | 0.8265 | 81 | 42 | 17 | 56,822 | 5.07 | 0.300 |\n\n## 5. 結果分析與實務建議\n\n- **過採樣戲劇性逆轉表現**：`Original` 在預設參數下 PR-AUC 僅 **`0.3523`**（ROC-AUC `0.7752`、漏抓 45 筆詐欺），但搭配 **SMOTE** 後 PR-AUC 飆升 **+0.437** 至 `0.7894`（F1 `0.7650`，TP=83），搭配 **ADASYN** 更飆升 **+0.470** 至 **`0.8227`**！\n- **與 XGBoost 的關鍵差異對比**：`XGBoost` 預設具有 `reg_lambda=1.0` 且採 Depth-wise 生長，因此在 `Original` 上穩定得多（`0.8443` vs `0.3523`）；`LightGBM` 預設無 L2 正則化（`reg_lambda=0.0`）且採 Leaf-wise 生長，在 0.17% 正類的極端不平衡訓練集上極易對極少數正類異常樣本過擬合爆炸。\n- **改進方向**：實務使用 LightGBM 處理信用卡詐欺時，**切勿直接使用預設參數**，務必加上 `learning_rate=0.01~0.03`、`reg_lambda=1~10`、`min_child_samples=50~100`、限制 `num_leaves=15`、`colsample_bytree=0.8`，並使用早停機制（`early_stopping`）監控驗證集 `average_precision`。\n"}, {"model": "HistGradientBoosting", "zh": "直方圖梯度提升", "filename": "hist_gradient_boosting.md", "best_pr_auc": 0.8169, "best_strategy": "ADASYN", "raw_url": "https://github.com/muicatea/G150A011_CreditCardAnomalyDetection_20261229_AGY/blob/main/algorithms/hist_gradient_boosting.md", "markdown": "# HistGradientBoosting（直方圖梯度提升樹）\n\n## 1. 演算法原理\n\n`HistGradientBoostingClassifier` 是 `scikit-learn` 內建、受 **LightGBM** 啟發的高效梯度提升決策樹（GBDT）。其核心加速機制為**特徵分箱（Histogram Binning）**：\n\n1. 將每個連續特徵離散化為最多 `255` 個整數區間（Bins）。\n2. 每棵新樹擬合前一輪對數損失函數的負梯度（殘差），在建樹時只需統計直方圖梯度和（`G`）與海森和（`H`）即可找尋分裂點，大幅降低計算與記憶體成本。\n3. 透過 OpenMP 多執行緒平行處理，在數十萬筆資料上僅需數秒即可完成訓練。\n\n## 2. 在信用卡詐欺偵測中的特性\n\n- **優點**：速度極快（`Original` 僅需 **0.53 秒**，比 Random Forest 快 100 倍以上！）、原生支援缺失值與大樣本資料集。\n- **缺點**：在**極端不平衡的 `Original` 分佈（正類僅 394 筆）**下，預設 255 箱直方圖加上預設學習率 `0.1`、無正則化限制的分裂策略容易發生數值/梯度過擬合（早期輪數或葉節點受少數樣本主導，導致排序退化），需要過採樣或仔細調整超參數才能發揮實力。\n\n## 3. 本實驗設定與程式碼\n\n```python\nimport numpy as np\nimport pandas as pd\nfrom imblearn.over_sampling import ADASYN, SMOTE\nfrom sklearn.ensemble import HistGradientBoostingClassifier\nfrom sklearn.metrics import (\n    average_precision_score,\n    confusion_matrix,\n    f1_score,\n    precision_score,\n    recall_score,\n    roc_auc_score,\n)\nfrom sklearn.model_selection import train_test_split\nfrom sklearn.preprocessing import StandardScaler\n\nRANDOM_STATE = 42\n\ndf = pd.read_csv(\"creditcard.csv\")\nX = df.drop(columns=[\"Class\"]).to_numpy(dtype=np.float64)\ny = df[\"Class\"].to_numpy(dtype=np.int64)\n\nX_train, X_test, y_train, y_test = train_test_split(\n    X, y, test_size=0.2, stratify=y, random_state=RANDOM_STATE\n)\n\nscaler = StandardScaler()\nX_train_scaled = scaler.fit_transform(X_train)\nX_test_scaled = scaler.transform(X_test)\n\nsamplers = {\n    \"Original\": None,\n    \"SMOTE\": SMOTE(random_state=RANDOM_STATE),\n    \"ADASYN\": ADASYN(random_state=RANDOM_STATE),\n}\n\nfor strategy, sampler in samplers.items():\n    if sampler is None:\n        X_res, y_res = X_train_scaled, y_train\n    else:\n        X_res, y_res = sampler.fit_resample(X_train_scaled, y_train)\n\n    model = HistGradientBoostingClassifier(random_state=RANDOM_STATE)\n    model.fit(X_res, y_res)\n\n    y_proba = model.predict_proba(X_test_scaled)[:, 1]\n    y_pred = (y_proba >= 0.5).astype(np.int64)\n    tn, fp, fn, tp = confusion_matrix(y_test, y_pred).ravel()\n\n    print(\n        f\"{strategy:8s} | PR-AUC={average_precision_score(y_test, y_proba):.4f} \"\n        f\"ROC-AUC={roc_auc_score(y_test, y_proba):.4f} \"\n        f\"F1={f1_score(y_test, y_pred):.4f} \"\n        f\"P={precision_score(y_test, y_pred):.4f} \"\n        f\"R={recall_score(y_test, y_pred):.4f} \"\n        f\"TP={tp} FP={fp} FN={fn}\"\n    )\n```\n\n## 4. 實際實驗結果（取自 `results.csv`）\n\n| Strategy | PR-AUC | ROC-AUC | F1 | Precision | Recall | TP | FP | FN | TN | 訓練時間 (s) | 推論時間 (s) |\n| :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: |\n| Original | 0.5065 | 0.8069 | **0.6083** | **0.5141** | 0.7449 | 73 | **69** | 25 | 56,795 | **0.53** | 0.012 |\n| SMOTE | 0.7495 | 0.9315 | 0.5904 | 0.4624 | 0.8163 | 80 | 93 | 18 | 56,771 | 5.15 | 0.188 |\n| ADASYN | **0.8169** | **0.9651** | 0.5030 | 0.3578 | **0.8469** | **83** | 149 | **15** | 56,715 | 4.74 | 0.146 |\n\n## 5. 結果分析與實務建議\n\n- **過採樣大幅救回直方圖提升樹的排序能力**：在 `Original` 下，PR-AUC 僅 `0.5065`（ROC-AUC `0.8069`）；加入 **SMOTE** 後 PR-AUC 躍升 **+0.243** 至 `0.7495`，加入 **ADASYN** 更躍升 **+0.310** 至 **`0.8169`**（ROC-AUC 達 `0.9651`、TP=83）！\n- **為什麼會有這麼大的反差？**：當訓練集極度不平衡（0.17% 正類）且無早停驗證集/L2 正則化控制時，單純直方圖 GBDT（與 `LightGBM` 預設參數類似）極容易在葉節點出現極端海森值並過擬合訓練集少數正類；過採樣讓直方圖中的正負樣本統計量更穩定。\n- **改進方向**：在 `Original` 分佈上應調高 `l2_regularization`、降低 `learning_rate`（如 `0.03`）、增大 `min_samples_leaf`、設定 `early_stopping=True`（或改用 `XGBoost` 搭配 `max_delta_step=1`）。\n"}, {"model": "AdaBoost", "zh": "自適應提升", "filename": "adaboost.md", "best_pr_auc": 0.7937, "best_strategy": "SMOTE", "raw_url": "https://github.com/muicatea/G150A011_CreditCardAnomalyDetection_20261229_AGY/blob/main/algorithms/adaboost.md", "markdown": "# AdaBoost（Adaptive Boosting，自適應提升演算法）\n\n## 1. 演算法原理\n\nAdaBoost 是最經典的 **Boosting** 集成演算法，透過序列化訓練多棵弱學習器（預設為深度僅 1 的決策樹樁 Decision Stump），每一輪動態調整樣本權重：\n\n1. 計算當前弱分類器的加權錯誤率 $\\varepsilon_t$ 與話語權係數 $\\alpha_t = \\frac{1}{2}\\ln\\frac{1 - \\varepsilon_t}{\\varepsilon_t}$。\n2. **提高被分錯樣本的權重**、降低分對樣本的權重，迫使下一棵樹專注處理難分類的邊界樣本。\n3. 最終以各弱學習器的加權投票輸出分類結果與機率。\n\n> **版本說明**：本環境為 `scikit-learn 1.10.0`，舊版 `algorithm` 參數已移除，直接以 `AdaBoostClassifier(n_estimators=100, random_state=42)` 執行（SAMME 離散提升）。\n\n## 2. 在信用卡詐欺偵測中的特性\n\n- **優點**：在原始分佈下 ROC-AUC 極高（`0.9792`），不易對單純特徵過擬合（決策樹樁極簡單）。\n- **缺點**：\n  - **全場訓練最慢的模型**：無法跨樹平行運算，且 100 輪加權排序在 45.5 萬筆資料上耗時高達 **235–237 秒**（近 4 分鐘）。\n  - **對雜訊與過採樣極為敏感**：SMOTE 與 ADASYN 在邊界生成大量合成詐欺樣本後，AdaBoost 的指數損失會不斷放大難分樣本的權重，導致決策邊界嚴重偏移，FP 從 30 筆暴增至 **1,671（SMOTE）與 4,455（ADASYN）**。\n\n## 3. 本實驗設定與程式碼\n\n```python\nimport numpy as np\nimport pandas as pd\nfrom imblearn.over_sampling import ADASYN, SMOTE\nfrom sklearn.ensemble import AdaBoostClassifier\nfrom sklearn.metrics import (\n    average_precision_score,\n    confusion_matrix,\n    f1_score,\n    precision_score,\n    recall_score,\n    roc_auc_score,\n)\nfrom sklearn.model_selection import train_test_split\nfrom sklearn.preprocessing import StandardScaler\n\nRANDOM_STATE = 42\n\ndf = pd.read_csv(\"creditcard.csv\")\nX = df.drop(columns=[\"Class\"]).to_numpy(dtype=np.float64)\ny = df[\"Class\"].to_numpy(dtype=np.int64)\n\nX_train, X_test, y_train, y_test = train_test_split(\n    X, y, test_size=0.2, stratify=y, random_state=RANDOM_STATE\n)\n\nscaler = StandardScaler()\nX_train_scaled = scaler.fit_transform(X_train)\nX_test_scaled = scaler.transform(X_test)\n\nsamplers = {\n    \"Original\": None,\n    \"SMOTE\": SMOTE(random_state=RANDOM_STATE),\n    \"ADASYN\": ADASYN(random_state=RANDOM_STATE),\n}\n\nfor strategy, sampler in samplers.items():\n    if sampler is None:\n        X_res, y_res = X_train_scaled, y_train\n    else:\n        X_res, y_res = sampler.fit_resample(X_train_scaled, y_train)\n\n    model = AdaBoostClassifier(\n        n_estimators=100,\n        random_state=RANDOM_STATE,\n    )\n    model.fit(X_res, y_res)\n\n    y_proba = model.predict_proba(X_test_scaled)[:, 1]\n    y_pred = (y_proba >= 0.5).astype(np.int64)\n    tn, fp, fn, tp = confusion_matrix(y_test, y_pred).ravel()\n\n    print(\n        f\"{strategy:8s} | PR-AUC={average_precision_score(y_test, y_proba):.4f} \"\n        f\"ROC-AUC={roc_auc_score(y_test, y_proba):.4f} \"\n        f\"F1={f1_score(y_test, y_pred):.4f} \"\n        f\"P={precision_score(y_test, y_pred):.4f} \"\n        f\"R={recall_score(y_test, y_pred):.4f} \"\n        f\"TP={tp} FP={fp} FN={fn}\"\n    )\n```\n\n## 4. 實際實驗結果（取自 `results.csv`）\n\n| Strategy | PR-AUC | ROC-AUC | F1 | Precision | Recall | TP | FP | FN | TN | 訓練時間 (s) | 推論時間 (s) |\n| :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: |\n| Original | 0.7243 | **0.9792** | **0.7200** | **0.7059** | 0.7347 | 72 | **30** | 26 | 56,834 | **114.38** | 0.556 |\n| SMOTE | **0.7937** | 0.9737 | 0.0958 | 0.0506 | 0.9082 | 89 | 1,671 | 9 | 55,193 | 237.40 | 0.550 |\n| ADASYN | 0.5646 | 0.9752 | 0.0392 | 0.0200 | **0.9286** | **91** | 4,455 | **7** | 52,409 | 234.72 | 0.554 |\n\n## 5. 結果分析與實務建議\n\n- **SMOTE 反而提升排序能力（PR-AUC +0.069）**：`AdaBoost | SMOTE` 的 PR-AUC 從 `0.7243` 上升至 **`0.7937`**，代表整體排序品質變好；但受 1:1 平衡先驗影響，`0.5` 閾值下 F1 崩跌至 `0.0958`。\n- **ADASYN 嚴重過擬合邊界樣本**：雖然 Recall 衝到全場最高的 **`0.9286`**（TP=91、僅漏抓 7 筆），但誤報暴增至 4,455 筆、PR-AUC 跌至 `0.5646`。\n- **實務建議**：現代實務上多已由訓練快 20–40 倍且精度更高的 **`XGBoost` / `LightGBM` / `ExtraTrees`** 取代；若需使用 AdaBoost，務必搭配較低的 `learning_rate`、更強的閾值調整或將基學習器改為 `max_depth=2~3`。\n"}, {"model": "DecisionTree", "zh": "決策樹", "filename": "decision_tree.md", "best_pr_auc": 0.561, "best_strategy": "Original", "raw_url": "https://github.com/muicatea/G150A011_CreditCardAnomalyDetection_20261229_AGY/blob/main/algorithms/decision_tree.md", "markdown": "# Decision Tree（決策樹）\n\n## 1. 演算法原理\n\n決策樹（CART）透過遞迴地選擇「使子節點不純度下降最多」的特徵與切分點，將特徵空間分割成許多軸平行超矩形區域。分類任務預設使用**基尼不純度（Gini Impurity）**：\n\n$$G(t) = 1 - \\sum_{c \\in \\{0, 1\\}} p_{t,c}^2$$\n\n單棵未剪枝的決策樹會不斷分裂直到葉節點完全純淨（`max_depth=None`），因此能完整記憶訓練資料的複雜規則，但也容易**高度過擬合（高變異數）**。\n\n## 2. 在信用卡詐欺偵測中的特性\n\n- **優點**：完全無需特徵縮放、能直接捕捉非線性交互作用、規則可視化且易於稽核（金融法規友善）。\n- **缺點**：\n  - 單棵未剪枝樹的**輸出機率幾乎非 0 即 1**，導致 PR 曲線呈階梯狀退化，PR-AUC 遠遜於集成樹模型。\n  - 對訓練集微小變化與合成噪點極度敏感，SMOTE / ADASYN 會讓決策樹長出大量追逐合成邊界點的小分支，反而嚴重惡化泛化能力。\n\n## 3. 本實驗設定與程式碼\n\n```python\nimport numpy as np\nimport pandas as pd\nfrom imblearn.over_sampling import ADASYN, SMOTE\nfrom sklearn.metrics import (\n    average_precision_score,\n    confusion_matrix,\n    f1_score,\n    precision_score,\n    recall_score,\n    roc_auc_score,\n)\nfrom sklearn.model_selection import train_test_split\nfrom sklearn.preprocessing import StandardScaler\nfrom sklearn.tree import DecisionTreeClassifier\n\nRANDOM_STATE = 42\n\ndf = pd.read_csv(\"creditcard.csv\")\nX = df.drop(columns=[\"Class\"]).to_numpy(dtype=np.float64)\ny = df[\"Class\"].to_numpy(dtype=np.int64)\n\nX_train, X_test, y_train, y_test = train_test_split(\n    X, y, test_size=0.2, stratify=y, random_state=RANDOM_STATE\n)\n\nscaler = StandardScaler()\nX_train_scaled = scaler.fit_transform(X_train)\nX_test_scaled = scaler.transform(X_test)\n\nsamplers = {\n    \"Original\": None,\n    \"SMOTE\": SMOTE(random_state=RANDOM_STATE),\n    \"ADASYN\": ADASYN(random_state=RANDOM_STATE),\n}\n\nfor strategy, sampler in samplers.items():\n    if sampler is None:\n        X_res, y_res = X_train_scaled, y_train\n    else:\n        X_res, y_res = sampler.fit_resample(X_train_scaled, y_train)\n\n    model = DecisionTreeClassifier(random_state=RANDOM_STATE)\n    model.fit(X_res, y_res)\n\n    y_proba = model.predict_proba(X_test_scaled)[:, 1]\n    y_pred = (y_proba >= 0.5).astype(np.int64)\n    tn, fp, fn, tp = confusion_matrix(y_test, y_pred).ravel()\n\n    print(\n        f\"{strategy:8s} | PR-AUC={average_precision_score(y_test, y_proba):.4f} \"\n        f\"ROC-AUC={roc_auc_score(y_test, y_proba):.4f} \"\n        f\"F1={f1_score(y_test, y_pred):.4f} \"\n        f\"P={precision_score(y_test, y_pred):.4f} \"\n        f\"R={recall_score(y_test, y_pred):.4f} \"\n        f\"TP={tp} FP={fp} FN={fn}\"\n    )\n```\n\n## 4. 實際實驗結果（取自 `results.csv`）\n\n| Strategy | PR-AUC | ROC-AUC | F1 | Precision | Recall | TP | FP | FN | TN | 訓練時間 (s) | 推論時間 (s) |\n| :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: |\n| Original | **0.5610** | 0.8722 | **0.7487** | **0.7526** | 0.7449 | 73 | **24** | 25 | 56,840 | 20.44 | 0.017 |\n| SMOTE | 0.3106 | **0.8918** | 0.5256 | 0.3949 | **0.7857** | **77** | 118 | **21** | 56,746 | 33.57 | 0.012 |\n| ADASYN | 0.2319 | 0.8407 | 0.4527 | 0.3384 | 0.6837 | 67 | 131 | 31 | 56,733 | 37.36 | 0.011 |\n\n## 5. 結果分析與實務建議\n\n- **明顯的過擬合與高變異**：雖然 `Original` 達到 F1 `0.7487`，但 PR-AUC 僅 `0.5610`（遠低於集成模型 `0.87+`），原因在於單棵樹的葉節點幾乎都是硬分類（0/1），無法提供細緻的風險排序。\n- **SMOTE / ADASYN 大幅惡化單棵決策樹**：加入大量合成樣本後，訓練時間增加 1.6–1.8 倍，而 PR-AUC 分別暴跌至 `0.3106`（SMOTE）與 `0.2319`（ADASYN），誤報暴增超過 5 倍（24 → 118 / 131 筆）。\n- **改進方向**：必須限制樹深或葉節點最小樣本數（如 `max_depth`、`min_samples_leaf`、`ccp_alpha` 剪枝），或直接改用 **Random Forest / Extra Trees / GBDT** 透過集成大幅降低變異數。\n"}, {"model": "KNN", "zh": "K 近鄰", "filename": "knn.md", "best_pr_auc": 0.8414, "best_strategy": "Original", "raw_url": "https://github.com/muicatea/G150A011_CreditCardAnomalyDetection_20261229_AGY/blob/main/algorithms/knn.md", "markdown": "# KNN（K-Nearest Neighbors，K 近鄰演算法）\n\n## 1. 演算法原理\n\nKNN 屬於**非參數、惰性學習（Lazy Learning）**演算法，訓練階段幾乎不建立顯式模型，僅儲存訓練樣本；推論時對每個測試樣本 $\\mathbf{x}$ 計算其與所有訓練樣本的距離（預設歐氏距離），選出最近的 $k$ 個鄰居，以多數決或鄰居比例作為類別機率：\n\n$$P(y=1 \\mid \\mathbf{x}) = \\frac{1}{k}\\sum_{i \\in \\mathcal{N}_k(\\mathbf{x})} \\mathbb{I}(y_i = 1)$$\n\n由於完全依賴距離計算，特徵**標準化（`StandardScaler`）**極其關鍵，否則數值範圍較大的 `Time`（0–172,792）與 `Amount`（0–25,691）會主導距離。\n\n## 2. 在信用卡詐欺偵測中的特性\n\n- **優點**：無需訓練時間、能自然捕捉局部非線性群聚；在 `Original` 分佈下詐欺樣本通常集中在特定局部區域，因此 Precision 與 F1 表現相當亮眼。\n- **缺點**：推論複雜度高（$\\mathcal{O}(N_{\\text{train}} \\cdot N_{\\text{test}} \\cdot D)$）；對高維稀疏空間（維度災難）與過採樣產生的合成噪點極度敏感。本實驗在 30 維密集資料上採用 `algorithm=\"brute\"` 搭配多核心 BLAS 運算，避免 KD-Tree 在高維度的效能退化。\n\n## 3. 本實驗設定與程式碼\n\n```python\nimport numpy as np\nimport pandas as pd\nfrom imblearn.over_sampling import ADASYN, SMOTE\nfrom sklearn.metrics import (\n    average_precision_score,\n    confusion_matrix,\n    f1_score,\n    precision_score,\n    recall_score,\n    roc_auc_score,\n)\nfrom sklearn.model_selection import train_test_split\nfrom sklearn.neighbors import KNeighborsClassifier\nfrom sklearn.preprocessing import StandardScaler\n\nRANDOM_STATE = 42\n\ndf = pd.read_csv(\"creditcard.csv\")\nX = df.drop(columns=[\"Class\"]).to_numpy(dtype=np.float64)\ny = df[\"Class\"].to_numpy(dtype=np.int64)\n\nX_train, X_test, y_train, y_test = train_test_split(\n    X, y, test_size=0.2, stratify=y, random_state=RANDOM_STATE\n)\n\nscaler = StandardScaler()\nX_train_scaled = scaler.fit_transform(X_train)\nX_test_scaled = scaler.transform(X_test)\n\nsamplers = {\n    \"Original\": None,\n    \"SMOTE\": SMOTE(random_state=RANDOM_STATE),\n    \"ADASYN\": ADASYN(random_state=RANDOM_STATE),\n}\n\nfor strategy, sampler in samplers.items():\n    if sampler is None:\n        X_res, y_res = X_train_scaled, y_train\n    else:\n        X_res, y_res = sampler.fit_resample(X_train_scaled, y_train)\n\n    model = KNeighborsClassifier(\n        n_neighbors=5,\n        algorithm=\"brute\",\n        n_jobs=-1,\n    )\n    model.fit(X_res, y_res)\n\n    y_proba = model.predict_proba(X_test_scaled)[:, 1]\n    y_pred = (y_proba >= 0.5).astype(np.int64)\n    tn, fp, fn, tp = confusion_matrix(y_test, y_pred).ravel()\n\n    print(\n        f\"{strategy:8s} | PR-AUC={average_precision_score(y_test, y_proba):.4f} \"\n        f\"ROC-AUC={roc_auc_score(y_test, y_proba):.4f} \"\n        f\"F1={f1_score(y_test, y_pred):.4f} \"\n        f\"P={precision_score(y_test, y_pred):.4f} \"\n        f\"R={recall_score(y_test, y_pred):.4f} \"\n        f\"TP={tp} FP={fp} FN={fn}\"\n    )\n```\n\n## 4. 實際實驗結果（取自 `results.csv`）\n\n| Strategy | PR-AUC | ROC-AUC | F1 | Precision | Recall | TP | FP | FN | TN | 訓練時間 (s) | 推論時間 (s) |\n| :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: |\n| Original | **0.8414** | 0.9437 | **0.8587** | **0.9186** | 0.8061 | 79 | **7** | 19 | 56,857 | 0.02 | **16.31** |\n| SMOTE | 0.5847 | **0.9484** | 0.5831 | 0.4365 | **0.8776** | **86** | 111 | **12** | 56,753 | 0.02 | 43.01 |\n| ADASYN | 0.5765 | **0.9484** | 0.5811 | 0.4343 | **0.8776** | **86** | 112 | **12** | 56,752 | 0.03 | 43.75 |\n\n## 5. 結果分析與實務建議\n\n- **Original 驚人地強（全場第 10 名 PR-AUC）**：在未做過採樣的情況下達到 PR-AUC `0.8414`、F1 `0.8587`（Precision `0.9186`、僅 7 筆誤報），甚至勝過預設參數下的 `HistGradientBoosting` 與 `LightGBM`，反映詐欺交易在標準化特徵空間中具有高度局部群聚性。\n- **過採樣明顯傷害 KNN**：SMOTE 與 ADASYN 將訓練資料擴增至約 45.5 萬筆後，不僅推論時間拉長約 2.6 倍（16.3s → 43s+），更因合成詐欺樣本大量填滿邊界附近，造成 PR-AUC 暴跌約 **0.26**（`0.8414` → `0.5847` / `0.5765`），FP 從 7 筆激增至 111–112 筆。\n- **改進方向**：實務上若要線上即時偵測，KNN 推論成本過高且難以擴展；若仍需使用，應搭配 `weights=\"distance\"`、調整 `k` 值，並先以近似最近鄰（如 FAISS / HNSW）加速或改用樹模型集成。\n"}, {"model": "LogisticRegression", "zh": "邏輯迴歸", "filename": "logistic_regression.md", "best_pr_auc": 0.7414, "best_strategy": "Original", "raw_url": "https://github.com/muicatea/G150A011_CreditCardAnomalyDetection_20261229_AGY/blob/main/algorithms/logistic_regression.md", "markdown": "# Logistic Regression（邏輯迴歸）\n\n## 1. 演算法原理\n\n邏輯迴歸是一種經典的線性廣義線性模型（GLM），透過 Sigmoid 函數將線性組合映射到 $[0, 1]$ 機率區間，用以估計交易屬於詐欺（`Class = 1`）的條件機率：\n\n$$P(y=1 \\mid \\mathbf{x}) = \\sigma(\\mathbf{w}^\\top \\mathbf{x} + b) = \\frac{1}{1 + e^{-(\\mathbf{w}^\\top \\mathbf{x} + b)}}$$\n\n訓練過程使用最大概似估計（等同於最小化二元交叉熵損失函數），並預設加入 L2 正則化以防止權重過度膨脹：\n\n$$\\mathcal{L}(\\mathbf{w}, b) = -\\frac{1}{N}\\sum_{i=1}^N \\left[y_i \\log p_i + (1 - y_i)\\log(1 - p_i)\\right] + \\frac{1}{2C}\\|\\mathbf{w}\\|_2^2$$\n\n## 2. 在信用卡詐欺偵測中的特性\n\n- **優點**：訓練與推論極快（不到 1.5 秒）、可解釋性高（係數直接反映各特徵對對數勝算比的貢獻）、輸出機率在原始分佈下校準良好。\n- **缺點**：決策邊界為線性超平面，難以捕捉特徵間的高階非線性交互作用。\n- **不平衡資料的關鍵現象**：SMOTE / ADASYN 將訓練集強制平衡為 1:1 後，會大幅改變模型的先驗機率 $\\log\\frac{P(y=1)}{P(y=0)}$（平移截距 $b$）。在維持預設閾值 `0.5` 時，Recall 雖大增至 `0.9184`，但大量正常交易被誤判為詐欺（FP 暴增），導致 Precision 與 F1 崩跌。\n\n## 3. 本實驗設定與程式碼\n\n為防止資料洩漏，先進行分層切分（80/20），僅在訓練集上擬合 `StandardScaler` 與採樣器（`SMOTE` / `ADASYN`）。\n\n```python\nimport numpy as np\nimport pandas as pd\nfrom imblearn.over_sampling import ADASYN, SMOTE\nfrom sklearn.linear_model import LogisticRegression\nfrom sklearn.metrics import (\n    average_precision_score,\n    confusion_matrix,\n    f1_score,\n    precision_score,\n    recall_score,\n    roc_auc_score,\n)\nfrom sklearn.model_selection import train_test_split\nfrom sklearn.preprocessing import StandardScaler\n\nRANDOM_STATE = 42\n\ndf = pd.read_csv(\"creditcard.csv\")\nX = df.drop(columns=[\"Class\"]).to_numpy(dtype=np.float64)\ny = df[\"Class\"].to_numpy(dtype=np.int64)\n\nX_train, X_test, y_train, y_test = train_test_split(\n    X, y, test_size=0.2, stratify=y, random_state=RANDOM_STATE\n)\n\nscaler = StandardScaler()\nX_train_scaled = scaler.fit_transform(X_train)\nX_test_scaled = scaler.transform(X_test)\n\nsamplers = {\n    \"Original\": None,\n    \"SMOTE\": SMOTE(random_state=RANDOM_STATE),\n    \"ADASYN\": ADASYN(random_state=RANDOM_STATE),\n}\n\nfor strategy, sampler in samplers.items():\n    if sampler is None:\n        X_res, y_res = X_train_scaled, y_train\n    else:\n        X_res, y_res = sampler.fit_resample(X_train_scaled, y_train)\n\n    model = LogisticRegression(\n        max_iter=1000,\n        random_state=RANDOM_STATE,\n    )\n    model.fit(X_res, y_res)\n\n    y_proba = model.predict_proba(X_test_scaled)[:, 1]\n    y_pred = (y_proba >= 0.5).astype(np.int64)\n    tn, fp, fn, tp = confusion_matrix(y_test, y_pred).ravel()\n\n    print(\n        f\"{strategy:8s} | PR-AUC={average_precision_score(y_test, y_proba):.4f} \"\n        f\"ROC-AUC={roc_auc_score(y_test, y_proba):.4f} \"\n        f\"F1={f1_score(y_test, y_pred):.4f} \"\n        f\"P={precision_score(y_test, y_pred):.4f} \"\n        f\"R={recall_score(y_test, y_pred):.4f} \"\n        f\"TP={tp} FP={fp} FN={fn}\"\n    )\n```\n\n## 4. 實際實驗結果（取自 `results.csv`）\n\n| Strategy | PR-AUC | ROC-AUC | F1 | Precision | Recall | TP | FP | FN | TN | 訓練時間 (s) | 推論時間 (s) |\n| :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: |\n| Original | **0.7414** | 0.9605 | **0.7168** | **0.8267** | 0.6327 | 62 | **13** | 36 | 56,851 | 0.21 | 0.002 |\n| SMOTE | 0.7245 | 0.9708 | 0.1088 | 0.0578 | **0.9184** | **90** | 1,467 | **8** | 55,397 | 1.20 | 0.004 |\n| ADASYN | 0.7304 | **0.9734** | 0.0366 | 0.0187 | **0.9184** | **90** | 4,731 | **8** | 52,133 | 1.22 | 0.004 |\n\n## 5. 結果分析與實務建議\n\n- **Original 表現最均衡**：在 `0.5` 閾值下擁有最佳 PR-AUC（`0.7414`）與 F1（`0.7168`），僅 13 筆誤報，適合作為極速基準線（Baseline）。\n- **SMOTE / ADASYN 提升排序但破壞閾值**：ROC-AUC 從 `0.9605` 提升至 `0.9708` / `0.9734`，Recall 從 `0.6327` 飆升至 `0.9184`（僅漏抓 8 筆），但誤報分別暴增至 1,467 與 4,731 筆。特別是 **ADASYN** 在邊界樣本周邊大量生成合成正類，使線性決策邊界大幅向正常類偏移。\n- **改進方向**：若使用過採樣，務必在驗證集上重新最佳化分類閾值（Threshold Tuning）或進行機率校準（Platt Scaling），或改用 `class_weight=\"balanced\"` 並搭配 PR 曲線選閾值。\n"}, {"model": "NaiveBayes", "zh": "高斯樸素貝氏", "filename": "naive_bayes.md", "best_pr_auc": 0.0902, "best_strategy": "ADASYN", "raw_url": "https://github.com/muicatea/G150A011_CreditCardAnomalyDetection_20261229_AGY/blob/main/algorithms/naive_bayes.md", "markdown": "# Naive Bayes（GaussianNB，高斯樸素貝氏）\n\n## 1. 演算法原理\n\n高斯樸素貝氏分類器基於**貝氏定理**與**條件獨立假設**（假設給定類別後各特徵彼此獨立），並假設每個連續特徵服從常態分佈：\n\n$$P(y \\mid \\mathbf{x}) \\propto P(y) \\prod_{j=1}^D \\frac{1}{\\sqrt{2\\pi\\sigma_{y,j}^2}} \\exp\\left(-\\frac{(x_j - \\mu_{y,j})^2}{2\\sigma_{y,j}^2}\\right)$$\n\n訓練僅需計算每個類別中各特徵的平均值 $\\mu_{y,j}$、變異數 $\\sigma_{y,j}^2$ 與類別先驗機率 $P(y)$，時間複雜度為線性 $\\mathcal{O}(ND)$。\n\n## 2. 在信用卡詐欺偵測中的特性\n\n- **優點**：訓練與推論速度極快（皆小於 0.25 秒）、無需複雜超參數、對少量樣本依然穩定，且在高風險詐欺特徵偏離常態時容易觸發高 Recall。\n- **缺點**：\n  - 高斯假設與真實交易分佈不符（如 `Amount`、`Time` 及部分 PCA 特徵存在重尾與偏態）。\n  - 當測試集中存在極端異常的正常交易時，某些維度的機率密度極低，乘積效果會產生過度自信（Overconfident）的極端預測機率，導致 **Precision 與 PR-AUC 極低**，即使 ROC-AUC 看似很高（`0.96+`）。\n\n## 3. 本實驗設定與程式碼\n\n```python\nimport numpy as np\nimport pandas as pd\nfrom imblearn.over_sampling import ADASYN, SMOTE\nfrom sklearn.metrics import (\n    average_precision_score,\n    confusion_matrix,\n    f1_score,\n    precision_score,\n    recall_score,\n    roc_auc_score,\n)\nfrom sklearn.model_selection import train_test_split\nfrom sklearn.naive_bayes import GaussianNB\nfrom sklearn.preprocessing import StandardScaler\n\nRANDOM_STATE = 42\n\ndf = pd.read_csv(\"creditcard.csv\")\nX = df.drop(columns=[\"Class\"]).to_numpy(dtype=np.float64)\ny = df[\"Class\"].to_numpy(dtype=np.int64)\n\nX_train, X_test, y_train, y_test = train_test_split(\n    X, y, test_size=0.2, stratify=y, random_state=RANDOM_STATE\n)\n\nscaler = StandardScaler()\nX_train_scaled = scaler.fit_transform(X_train)\nX_test_scaled = scaler.transform(X_test)\n\nsamplers = {\n    \"Original\": None,\n    \"SMOTE\": SMOTE(random_state=RANDOM_STATE),\n    \"ADASYN\": ADASYN(random_state=RANDOM_STATE),\n}\n\nfor strategy, sampler in samplers.items():\n    if sampler is None:\n        X_res, y_res = X_train_scaled, y_train\n    else:\n        X_res, y_res = sampler.fit_resample(X_train_scaled, y_train)\n\n    model = GaussianNB()\n    model.fit(X_res, y_res)\n\n    y_proba = model.predict_proba(X_test_scaled)[:, 1]\n    y_pred = (y_proba >= 0.5).astype(np.int64)\n    tn, fp, fn, tp = confusion_matrix(y_test, y_pred).ravel()\n\n    print(\n        f\"{strategy:8s} | PR-AUC={average_precision_score(y_test, y_proba):.4f} \"\n        f\"ROC-AUC={roc_auc_score(y_test, y_proba):.4f} \"\n        f\"F1={f1_score(y_test, y_pred):.4f} \"\n        f\"P={precision_score(y_test, y_pred):.4f} \"\n        f\"R={recall_score(y_test, y_pred):.4f} \"\n        f\"TP={tp} FP={fp} FN={fn}\"\n    )\n```\n\n## 4. 實際實驗結果（取自 `results.csv`）\n\n| Strategy | PR-AUC | ROC-AUC | F1 | Precision | Recall | TP | FP | FN | TN | 訓練時間 (s) | 推論時間 (s) |\n| :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: |\n| Original | 0.0824 | 0.9632 | **0.1099** | **0.0588** | 0.8469 | 83 | **1,329** | 15 | 55,535 | 0.10 | 0.035 |\n| SMOTE | 0.0874 | **0.9646** | 0.1055 | 0.0561 | 0.8776 | 86 | 1,446 | 12 | 55,418 | 0.23 | 0.036 |\n| ADASYN | **0.0902** | 0.9644 | 0.0678 | 0.0353 | **0.8878** | **87** | 2,380 | **11** | 54,484 | 0.20 | 0.037 |\n\n## 5. 結果分析與實務建議\n\n- **ROC-AUC 與 PR-AUC 的經典反差**：三組實驗的 ROC-AUC 皆高達 **`0.963–0.965`**，但 PR-AUC 卻全部低於 **`0.091`**（全場 10 種模型墊底）！這正是極端不平衡資料上「**只看 ROC-AUC 會產生嚴重誤判**」的最佳教材：在 56,864 筆正常交易中產生 1,329 筆誤報時，FPR 僅 `2.3%`（ROC 曲線仍看似漂亮），但對只有 98 筆詐欺的資料而言，Precision 已跌至 `5.88%`。\n- **過採樣效果有限**：SMOTE / ADASYN 僅微幅拉高 PR-AUC（`0.0824` → `0.0902`）與 Recall（`0.8469` → `0.8878`），卻讓誤報進一步飆升至 1,446–2,380 筆。\n- **實務建議**：不宜單獨用於金融詐欺最終決策；若要嘗試生成式異常偵測，可考慮高斯混合模型（GMM）或先對特徵做 `PowerTransformer`（Yeo-Johnson）使其更接近常態分佈。\n"}]};
+
+    // Helpers
+    const fmt = (v, d = 4) => (v === null || v === undefined || Number.isNaN(v)) ? "-" : Number(v).toFixed(d);
+    const fmtInt = (v) => Number(v).toLocaleString("en-US");
+    const esc = (s) => String(s)
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;");
+
+    function downloadCsv(rows, filename) {
+      if (!rows.length) return;
+      const cols = Object.keys(rows[0]);
+      const lines = [cols.join(",")];
+      for (const r of rows) {
+        lines.push(cols.map(c => {
+          const val = r[c] ?? "";
+          const str = String(val);
+          return str.includes(",") || str.includes('"') ? `"${str.replace(/"/g, '""')}"` : str;
+        }).join(","));
+      }
+      const blob = new Blob(["\uFEFF" + lines.join("\n")], { type: "text/csv;charset=utf-8;" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = filename;
+      a.click();
+      URL.revokeObjectURL(url);
+    }
+
+    // Header links
+    document.getElementById("btnRepoTop").href = DATA.repo_url;
+    document.getElementById("deployRepoLink").href = DATA.repo_url;
+    document.getElementById("deployRepoLink").textContent = DATA.repo_url;
+    document.getElementById("deployPagesLink").href = DATA.pages_url;
+    document.getElementById("deployPagesLink").textContent = DATA.pages_url;
+    document.getElementById("btnDownloadCsvTop").addEventListener("click", () => downloadCsv(DATA.results, "results.csv"));
+
+    // Tabs
+    const tabBtns = document.querySelectorAll(".tab-btn");
+    const tabPanels = document.querySelectorAll(".tab-panel");
+    function activateTab(name) {
+      tabBtns.forEach(b => b.classList.toggle("active", b.dataset.tab === name));
+      tabPanels.forEach(p => p.classList.toggle("active", p.id === "tab-" + name));
+      history.replaceState(null, "", "#" + name);
+    }
+    tabBtns.forEach(btn => btn.addEventListener("click", () => activateTab(btn.dataset.tab)));
+    const initHash = location.hash.replace("#", "");
+    if (["overview", "models", "dr", "docs", "deploy"].includes(initHash)) {
+      activateTab(initHash);
+    }
+
+    // Image modal lightbox
+    const modal = document.getElementById("imgModal");
+    const modalImg = document.getElementById("imgModalSrc");
+    document.querySelectorAll("img.zoomable").forEach(img => {
+      img.addEventListener("click", () => {
+        modalImg.src = img.src;
+        modal.classList.add("open");
+      });
+    });
+    modal.addEventListener("click", () => modal.classList.remove("open"));
+    document.addEventListener("keydown", e => { if (e.key === "Escape") modal.classList.remove("open"); });
+
+    // ---------- TAB 1: Overview & EDA ----------
+    const eda = DATA.eda;
+    const sortedByPr = [...DATA.results].sort((a, b) => b["PR-AUC"] - a["PR-AUC"]);
+    const sortedByF1 = [...DATA.results].sort((a, b) => b["F1"] - a["F1"]);
+    const bestPrRow = sortedByPr[0];
+    const bestF1Row = sortedByF1[0];
+
+    document.getElementById("overviewKpis").innerHTML = [
+      { cls: "accent", label: "總交易筆數", val: fmtInt(eda.total_rows), sub: `${eda.n_features} 個數值特徵 · ${eda.time.hours} 小時` },
+      { cls: "danger", label: "詐欺交易筆數", val: fmtInt(eda.n_fraud), sub: `佔比 ${eda.fraud_pct}%（比例 1 : ${eda.imbalance_ratio}）` },
+      { cls: "purple", label: "完成實驗組合", val: `${DATA.results.length} 組`, sub: "10 種模型 × 3 種採樣策略" },
+      { cls: "success", label: "最高 PR-AUC", val: fmt(bestPrRow["PR-AUC"], 4), sub: `${bestPrRow.Model} (${bestPrRow.Strategy})` },
+      { cls: "accent", label: "最高 F1 Score", val: fmt(bestF1Row["F1"], 4), sub: `${bestF1Row.Model} (${bestF1Row.Strategy}) · FP=${bestF1Row.FP}` },
+    ].map(k => `
+      <div class="kpi-card ${k.cls}">
+        <div class="kpi-label">${k.label}</div>
+        <div class="kpi-val">${k.val}</div>
+        <div class="kpi-sub">${k.sub}</div>
+      </div>
+    `).join("");
+
+    document.getElementById("pipelineFlow").innerHTML = [
+      { no: "Step 1", title: "分層切分 (80 / 20)", desc: `訓練集 ${fmtInt(eda.train_rows)} 筆（詐欺 ${eda.train_fraud}）；測試集 ${fmtInt(eda.test_rows)} 筆（詐欺 ${eda.test_fraud}）。` },
+      { no: "Step 2", title: "標準化（僅 Train fit）", desc: "StandardScaler 僅於 X_train 擬合，再轉換訓練集與測試集，避免數值洩漏。" },
+      { no: "Step 3", title: "採樣策略（僅 Train）", desc: "比較 Original（不採樣）、SMOTE（約 454,902 筆）、ADASYN（約 454,908 筆）。" },
+      { no: "Step 4", title: "真實測試集評估", desc: "測試集永不採樣，逐組輸出 PR-AUC、ROC-AUC、F1、P、R、混淆矩陣與耗時。" },
+    ].map(s => `
+      <div class="flow-step">
+        <span class="step-no">${s.no}</span>
+        <strong>${s.title}</strong>
+        <span style="color:var(--muted)">${s.desc}</span>
+      </div>
+    `).join("");
+
+    document.getElementById("top5Wrap").innerHTML = `
+      <table>
+        <thead>
+          <tr>
+            <th>#</th><th>模型</th><th>策略</th>
+            <th class="num">PR-AUC</th><th class="num">ROC-AUC</th><th class="num">F1</th>
+            <th class="num">TP</th><th class="num">FP</th>
+          </tr>
+        </thead>
+        <tbody>
+          ${sortedByPr.slice(0, 5).map((r, i) => `
+            <tr>
+              <td><span class="rank-num ${i < 3 ? 'rank-' + (i+1) : ''}">${i+1}</span></td>
+              <td><strong>${esc(r.Model)}</strong></td>
+              <td><span class="badge badge-${esc(r.Strategy)}">${esc(r.Strategy)}</span></td>
+              <td class="num"><strong>${fmt(r["PR-AUC"], 4)}</strong></td>
+              <td class="num">${fmt(r["ROC-AUC"], 4)}</td>
+              <td class="num">${fmt(r.F1, 4)}</td>
+              <td class="num">${r.TP}</td>
+              <td class="num">${r.FP}</td>
+            </tr>
+          `).join("")}
+        </tbody>
+      </table>
+    `;
+
+    const a = eda.amount;
+    document.getElementById("amountStatsWrap").innerHTML = `
+      <table>
+        <thead>
+          <tr><th>類別</th><th class="num">最小值</th><th class="num">中位數</th><th class="num">平均值</th><th class="num">P95</th><th class="num">最大值</th></tr>
+        </thead>
+        <tbody>
+          <tr><td>全部交易</td><td class="num">${a.all.min}</td><td class="num">${a.all.median}</td><td class="num">${a.all.mean}</td><td class="num">${a.all.p95}</td><td class="num">${fmtInt(a.all.max)}</td></tr>
+          <tr><td>正常交易 (0)</td><td class="num">${a.normal.min}</td><td class="num">${a.normal.median}</td><td class="num">${a.normal.mean}</td><td class="num">${a.normal.p95}</td><td class="num">${fmtInt(a.normal.max)}</td></tr>
+          <tr><td><strong>詐欺交易 (1)</strong></td><td class="num">${a.fraud.min}</td><td class="num">${a.fraud.median}</td><td class="num">${a.fraud.mean}</td><td class="num">${a.fraud.p95}</td><td class="num">${fmtInt(a.fraud.max)}</td></tr>
+        </tbody>
+      </table>
+    `;
+    document.getElementById("edaDupNote").innerHTML = `
+      <strong>資料品質檢查：</strong>缺值 <strong>${eda.missing}</strong> 筆；完全重複列 <strong>${fmtInt(eda.duplicates)}</strong> 筆（含詐欺重複 <strong>${eda.duplicate_fraud}</strong> 筆）。本實驗保留全部 ${fmtInt(eda.total_rows)} 筆原始資料，以便與文獻基準直接比較。
+    `;
+
+    // SVG Grouped Bar Chart for PR-AUC across 10 models
+    (function renderPrAucChart() {
+      const models = [...new Set(DATA.results.map(r => r.Model))];
+      const byModel = {};
+      models.forEach(m => { byModel[m] = {}; });
+      DATA.results.forEach(r => { byModel[r.Model][r.Strategy] = r["PR-AUC"]; });
+      models.sort((x, y) => {
+        const mx = (byModel[x].Original + byModel[x].SMOTE + byModel[x].ADASYN) / 3;
+        const my = (byModel[y].Original + byModel[y].SMOTE + byModel[y].ADASYN) / 3;
+        return my - mx;
+      });
+      const W = 1040, H = 360, padL = 50, padR = 20, padT = 18, padB = 82;
+      const plotW = W - padL - padR, plotH = H - padT - padB;
+      const groupW = plotW / models.length;
+      const barW = Math.min(20, (groupW - 18) / 3);
+      const colors = { Original: "#2563eb", SMOTE: "#10b981", ADASYN: "#8b5cf6" };
+      const strats = ["Original", "SMOTE", "ADASYN"];
+
+      let grid = "";
+      for (let t = 0; t <= 1.001; t += 0.2) {
+        const y = padT + plotH * (1 - t);
+        grid += `<line x1="${padL}" y1="${y}" x2="${W - padR}" y2="${y}" stroke="#e2e8f0" stroke-width="1" />`;
+        grid += `<text x="${padL - 8}" y="${y + 4}" text-anchor="end" font-size="11" fill="#64748b">${t.toFixed(1)}</text>`;
+      }
+      let bars = "";
+      models.forEach((m, i) => {
+        const gx = padL + i * groupW + (groupW - barW * 3 - 4) / 2;
+        strats.forEach((s, j) => {
+          const val = byModel[m][s];
+          const bh = Math.max(1, val * plotH);
+          const x = gx + j * (barW + 2);
+          const y = padT + plotH - bh;
+          bars += `<rect x="${x}" y="${y}" width="${barW}" height="${bh}" rx="3" fill="${colors[s]}"><title>${m} | ${s}: PR-AUC = ${val.toFixed(4)}</title></rect>`;
+        });
+        const lx = padL + i * groupW + groupW / 2;
+        bars += `<text x="${lx}" y="${padT + plotH + 18}" text-anchor="end" transform="rotate(-28 ${lx} ${padT + plotH + 18})" font-size="11.5" font-weight="600" fill="#334155">${m}</text>`;
+      });
+      document.getElementById("prAucBarChart").innerHTML = `
+        <svg viewBox="0 0 ${W} ${H}" style="width:100%; min-width:680px; height:auto;">
+          ${grid}${bars}
+        </svg>`;
+    })();
+
+    // ---------- TAB 2: 30 Model Comparison ----------
+    const COLS = [
+      { key: "_rank", label: "#", num: false, sortable: false },
+      { key: "Model", label: "演算法", num: false, sortable: true },
+      { key: "Strategy", label: "採樣方式", num: false, sortable: true },
+      { key: "PR-AUC", label: "PR-AUC", num: true, sortable: true, bar: "#2563eb" },
+      { key: "ROC-AUC", label: "ROC-AUC", num: true, sortable: true, bar: "#0ea5e9" },
+      { key: "F1", label: "F1", num: true, sortable: true, bar: "#10b981" },
+      { key: "Precision", label: "Precision", num: true, sortable: true },
+      { key: "Recall", label: "Recall", num: true, sortable: true },
+      { key: "TP", label: "TP", num: true, sortable: true },
+      { key: "FP", label: "FP", num: true, sortable: true },
+      { key: "FN", label: "FN", num: true, sortable: true },
+      { key: "TN", label: "TN", num: true, sortable: true },
+      { key: "Train_Time_s", label: "訓練(s)", num: true, sortable: true },
+      { key: "Predict_Time_s", label: "推論(s)", num: true, sortable: true },
+      { key: "Total_Time_s", label: "總耗時(s)", num: true, sortable: true },
+    ];
+
+    let state = { strategy: "ALL", search: "", sortKey: "PR-AUC", sortDir: "desc" };
+
+    function renderModelsHead() {
+      document.getElementById("modelsTableHead").innerHTML = COLS.map(c => {
+        if (!c.sortable) return `<th class="${c.num ? 'num' : ''}">${c.label}</th>`;
+        const active = state.sortKey === c.key;
+        const arrow = active ? (state.sortDir === "asc" ? " ▲" : " ▼") : " ⇅";
+        return `<th class="sortable ${c.num ? 'num' : ''} ${active ? 'sort-active' : ''}" data-key="${c.key}">${c.label}<span style="font-size:10px;opacity:${active?1:.4}">${arrow}</span></th>`;
+      }).join("");
+      document.querySelectorAll("#modelsTableHead th.sortable").forEach(th => {
+        th.addEventListener("click", () => {
+          const k = th.dataset.key;
+          if (state.sortKey === k) {
+            state.sortDir = state.sortDir === "asc" ? "desc" : "asc";
+          } else {
+            state.sortKey = k;
+            state.sortDir = (k === "Model" || k === "Strategy") ? "asc" : "desc";
+          }
+          renderModelsTable();
+        });
+      });
+    }
+
+    function getFilteredSortedRows() {
+      const q = state.search.trim().toLowerCase();
+      let rows = DATA.results.filter(r => {
+        if (state.strategy !== "ALL" && r.Strategy !== state.strategy) return false;
+        if (q && !(`${r.Model} ${r.Strategy}`.toLowerCase().includes(q))) return false;
+        return true;
+      });
+      const k = state.sortKey;
+      const mult = state.sortDir === "asc" ? 1 : -1;
+      rows.sort((a, b) => {
+        if (typeof a[k] === "string") return a[k].localeCompare(b[k]) * mult;
+        return (Number(a[k]) - Number(b[k])) * mult;
+      });
+      return rows;
+    }
+
+    function renderModelsTable() {
+      renderModelsHead();
+      const rows = getFilteredSortedRows();
+      document.getElementById("filteredCount").textContent = `顯示 ${rows.length} / ${DATA.results.length} 筆`;
+      const tbody = document.getElementById("modelsTableBody");
+      if (!rows.length) {
+        tbody.innerHTML = `<tr><td colspan="${COLS.length}" style="text-align:center;padding:28px;color:var(--subtle)">查無符合條件的模型組合</td></tr>`;
+        return;
+      }
+      tbody.innerHTML = rows.map((r, i) => `
+        <tr>
+          <td><span class="rank-num ${state.sortKey==='PR-AUC' && state.sortDir==='desc' && state.strategy==='ALL' && !state.search && i < 3 ? 'rank-'+(i+1) : ''}">${i+1}</span></td>
+          <td><strong>${esc(r.Model)}</strong></td>
+          <td><span class="badge badge-${esc(r.Strategy)}">${esc(r.Strategy)}</span></td>
+          <td class="num metric-cell"><strong>${fmt(r["PR-AUC"], 4)}</strong><div class="bar-bg"><div class="bar-fill" style="width:${r["PR-AUC"]*100}%;background:#2563eb"></div></div></td>
+          <td class="num metric-cell">${fmt(r["ROC-AUC"], 4)}<div class="bar-bg"><div class="bar-fill" style="width:${r["ROC-AUC"]*100}%;background:#0ea5e9"></div></div></td>
+          <td class="num metric-cell">${fmt(r.F1, 4)}<div class="bar-bg"><div class="bar-fill" style="width:${r.F1*100}%;background:#10b981"></div></div></td>
+          <td class="num">${fmt(r.Precision, 4)}</td>
+          <td class="num">${fmt(r.Recall, 4)}</td>
+          <td class="num">${r.TP}</td>
+          <td class="num" style="${r.FP > 500 ? 'color:var(--red);font-weight:700' : ''}">${fmtInt(r.FP)}</td>
+          <td class="num">${r.FN}</td>
+          <td class="num">${fmtInt(r.TN)}</td>
+          <td class="num">${fmt(r.Train_Time_s, 2)}</td>
+          <td class="num">${fmt(r.Predict_Time_s, 3)}</td>
+          <td class="num">${fmt(r.Total_Time_s, 2)}</td>
+        </tr>
+      `).join("");
+    }
+
+    document.querySelectorAll("#strategyFilters .pill").forEach(btn => {
+      btn.addEventListener("click", () => {
+        document.querySelectorAll("#strategyFilters .pill").forEach(b => b.classList.remove("active"));
+        btn.classList.add("active");
+        state.strategy = btn.dataset.strategy;
+        renderModelsTable();
+      });
+    });
+    document.getElementById("modelSearch").addEventListener("input", e => {
+      state.search = e.target.value;
+      renderModelsTable();
+    });
+    document.getElementById("btnExportFiltered").addEventListener("click", () => {
+      downloadCsv(getFilteredSortedRows(), `results_${state.strategy.toLowerCase()}.csv`);
+    });
+    renderModelsTable();
+
+    // ---------- TAB 3: Dimensionality Reduction ----------
+    document.getElementById("pca95Text").textContent = DATA.dr_meta.pca_variance.k_95pct;
+    const top3Rows = sortedByPr.slice(0, 3);
+    document.getElementById("drTop3Cards").innerHTML = top3Rows.map((r, i) => `
+      <div class="top3-card rank-card-${i+1}">
+        <div style="display:flex;justify-content:space-between;align-items:center;">
+          <span class="rank-num rank-${i+1}">${i+1}</span>
+          <span class="badge badge-${esc(r.Strategy)}">${esc(r.Strategy)}</span>
+        </div>
+        <h3 style="margin:10px 0 2px;font-size:18px;">${esc(r.Model)}</h3>
+        <div style="font-size:12.5px;color:var(--subtle)">訓練時間 ${fmt(r.Train_Time_s, 2)}s · TP=${r.TP} FP=${r.FP} FN=${r.FN}</div>
+        <div class="top3-metrics">
+          <div><small>PR-AUC</small><b>${fmt(r["PR-AUC"], 4)}</b></div>
+          <div><small>ROC-AUC</small><b>${fmt(r["ROC-AUC"], 4)}</b></div>
+          <div><small>F1</small><b>${fmt(r.F1, 4)}</b></div>
+        </div>
+      </div>
+    `).join("");
+
+    let drMethod = "ALL";
+    function renderFullDr() {
+      const rows = DATA.full_dr.filter(r => drMethod === "ALL" || r.Method === drMethod);
+      document.getElementById("fullDrBody").innerHTML = rows.map(r => `
+        <tr style="${r.Method === 'Baseline' ? 'background:#f8fafc;font-weight:600' : ''}">
+          <td><span class="badge badge-${esc(r.Method)}">${esc(r.Method)}</span></td>
+          <td class="num">${r.n_components}</td>
+          <td><span class="badge badge-${esc(r.Strategy)}">${esc(r.Strategy)}</span></td>
+          <td class="num"><strong>${fmt(r["PR-AUC"], 4)}</strong></td>
+          <td class="num">${fmt(r["ROC-AUC"], 4)}</td>
+          <td class="num">${fmt(r.F1, 4)}</td>
+          <td class="num">${fmt(r.Precision, 4)}</td>
+          <td class="num">${fmt(r.Recall, 4)}</td>
+          <td class="num">${r.TP}</td>
+          <td class="num">${fmtInt(r.FP)}</td>
+          <td class="num">${r.FN}</td>
+          <td class="num">${fmt(r.DR_Fit_Time_s, 2)}</td>
+        </tr>
+      `).join("");
+    }
+    document.querySelectorAll("#drMethodFilters .pill").forEach(btn => {
+      btn.addEventListener("click", () => {
+        document.querySelectorAll("#drMethodFilters .pill").forEach(b => b.classList.remove("active"));
+        btn.classList.add("active");
+        drMethod = btn.dataset.method;
+        renderFullDr();
+      });
+    });
+    renderFullDr();
+
+    document.getElementById("subQualityBody").innerHTML = DATA.sub_quality.map(q => `
+      <tr>
+        <td><span class="badge badge-${esc(q.Method)}">${esc(q.Method)}</span></td>
+        <td class="num">${fmt(q.Fit_Time_s, 3)}</td>
+        <td class="num"><strong>${fmt(q.Silhouette_Class, 4)}</strong></td>
+        <td class="num"><strong>${fmt(q.Trustworthiness_15, 4)}</strong></td>
+        <td class="num">${fmt(q.Normalized_Centroid_Dist, 4)}</td>
+      </tr>
+    `).join("");
+
+    document.getElementById("subModelsBody").innerHTML = DATA.sub_models.map(r => `
+      <tr>
+        <td><span class="badge badge-${esc(r.Method)}">${esc(r.Method === 'Baseline_30D' ? '30D 基準' : r.Method + ' 2D')}</span></td>
+        <td><span class="badge badge-${esc(r.Strategy)}">${esc(r.Strategy)}</span></td>
+        <td class="num"><strong>${fmt(r["PR-AUC"], 4)}</strong></td>
+        <td class="num">${fmt(r["ROC-AUC"], 4)}</td>
+        <td class="num">${fmt(r.F1, 4)}</td>
+        <td class="num">${r.TP}</td>
+        <td class="num">${r.FP}</td>
+      </tr>
+    `).join("");
+
+    // ---------- TAB 4: Markdown Docs Renderer (Zero-CDN) ----------
+    function renderInline(text) {
+      let s = esc(text);
+      const codes = [];
+      s = s.replace(/`([^`]+)`/g, (_, c) => {
+        codes.push(`<code>${c}</code>`);
+        return `\x00C${codes.length - 1}\x00`;
+      });
+      s = s.replace(/\$([^$]+)\$/g, (_, m) => `<code>${m}</code>`);
+      s = s.replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>");
+      s = s.replace(/\*([^*]+)\*/g, "<em>$1</em>");
+      s = s.replace(/\[([^\]]+)\]\(([^)]+)\)/g, '<a href="$2" target="_blank" rel="noopener">$1</a>');
+      s = s.replace(/\x00C(\d+)\x00/g, (_, idx) => codes[Number(idx)]);
+      return s;
+    }
+
+    function renderMarkdown(md) {
+      const lines = md.replace(/\r\n/g, "\n").split("\n");
+      let html = "";
+      let i = 0;
+      while (i < lines.length) {
+        const line = lines[i];
+        // Fenced code block
+        if (line.trim().startsWith("```")) {
+          const codeLines = [];
+          i++;
+          while (i < lines.length && !lines[i].trim().startsWith("```")) {
+            codeLines.push(lines[i]);
+            i++;
+          }
+          i++;
+          const codeText = codeLines.join("\n");
+          html += `<div class="code-block"><button class="copy-btn" type="button">複製</button><pre><code>${esc(codeText)}</code></pre></div>`;
+          continue;
+        }
+        // Display math $$ ... $$
+        if (line.trim().startsWith("$$")) {
+          if (line.trim().endsWith("$$") && line.trim().length > 4) {
+            html += `<div class="math-block">${esc(line.trim().slice(2, -2).trim())}</div>`;
+            i++;
+            continue;
+          }
+          const mLines = [];
+          i++;
+          while (i < lines.length && !lines[i].trim().startsWith("$$")) {
+            mLines.push(lines[i]);
+            i++;
+          }
+          i++;
+          html += `<div class="math-block">${esc(mLines.join("\n"))}</div>`;
+          continue;
+        }
+        // Blank
+        if (!line.trim()) { i++; continue; }
+        // Heading
+        const hMatch = line.match(/^(#{1,3})\s+(.*)$/);
+        if (hMatch) {
+          const lvl = hMatch[1].length;
+          html += `<h${lvl}>${renderInline(hMatch[2])}</h${lvl}>`;
+          i++;
+          continue;
+        }
+        // Blockquote
+        if (line.trim().startsWith(">")) {
+          const qLines = [];
+          while (i < lines.length && lines[i].trim().startsWith(">")) {
+            qLines.push(lines[i].trim().replace(/^>\s?/, ""));
+            i++;
+          }
+          html += `<blockquote>${qLines.map(renderInline).join("<br>")}</blockquote>`;
+          continue;
+        }
+        // Table
+        if (line.includes("|") && i + 1 < lines.length && /^\s*\|?[\s:-]+\|[\s|:-]+\s*$/.test(lines[i + 1])) {
+          const parseRow = row => row.trim().replace(/^\|/, "").replace(/\|$/, "").split("|").map(c => c.trim());
+          const headers = parseRow(line);
+          i += 2;
+          const bodyRows = [];
+          while (i < lines.length && lines[i].includes("|") && lines[i].trim()) {
+            bodyRows.push(parseRow(lines[i]));
+            i++;
+          }
+          html += `<div class="table-wrap"><table><thead><tr>${headers.map(h => `<th>${renderInline(h)}</th>`).join("")}</tr></thead><tbody>${bodyRows.map(r => `<tr>${r.map(c => `<td>${renderInline(c)}</td>`).join("")}</tr>`).join("")}</tbody></table></div>`;
+          continue;
+        }
+        // Lists
+        if (/^\s*[-*]\s+/.test(line)) {
+          const items = [];
+          while (i < lines.length && /^\s*[-*]\s+/.test(lines[i])) {
+            items.push(lines[i].replace(/^\s*[-*]\s+/, ""));
+            i++;
+          }
+          html += `<ul>${items.map(it => `<li>${renderInline(it)}</li>`).join("")}</ul>`;
+          continue;
+        }
+        if (/^\s*\d+\.\s+/.test(line)) {
+          const items = [];
+          while (i < lines.length && /^\s*\d+\.\s+/.test(lines[i])) {
+            items.push(lines[i].replace(/^\s*\d+\.\s+/, ""));
+            i++;
+          }
+          html += `<ol>${items.map(it => `<li>${renderInline(it)}</li>`).join("")}</ol>`;
+          continue;
+        }
+        // Paragraph
+        const pLines = [];
+        while (i < lines.length && lines[i].trim() && !lines[i].trim().startsWith("```") && !lines[i].trim().startsWith("#") && !lines[i].trim().startsWith(">") && !lines[i].trim().startsWith("$$") && !/^\s*[-*]\s+/.test(lines[i]) && !/^\s*\d+\.\s+/.test(lines[i])) {
+          pLines.push(lines[i]);
+          i++;
+        }
+        html += `<p>${pLines.map(renderInline).join("<br>")}</p>`;
+      }
+      return html;
+    }
+
+    const docNavList = document.getElementById("docNavList");
+    const docContent = document.getElementById("docContent");
+    const docMetaTitle = document.getElementById("docMetaTitle");
+    const docRawLink = document.getElementById("docRawLink");
+
+    function selectDoc(modelKey) {
+      const d = DATA.docs.find(x => x.model === modelKey) || DATA.docs[0];
+      docNavList.querySelectorAll(".doc-item").forEach(b => b.classList.toggle("active", b.dataset.model === d.model));
+      docMetaTitle.innerHTML = `檔案：<code>algorithms/${esc(d.filename)}</code> · 最佳策略：<strong>${esc(d.best_strategy)}</strong> (PR-AUC ${d.best_pr_auc.toFixed(4)})`;
+      docRawLink.href = d.raw_url;
+      docContent.innerHTML = renderMarkdown(d.markdown);
+      docContent.querySelectorAll(".copy-btn").forEach(btn => {
+        btn.addEventListener("click", () => {
+          const text = btn.nextElementSibling.innerText;
+          navigator.clipboard.writeText(text).then(() => {
+            btn.textContent = "已複製 ✓";
+            setTimeout(() => btn.textContent = "複製", 1600);
+          });
+        });
+      });
+    }
+
+    docNavList.innerHTML = DATA.docs.map(d => `
+      <button class="doc-item" data-model="${esc(d.model)}" type="button">
+        <span class="doc-item-name">${esc(d.model)}<span class="doc-item-zh">${esc(d.zh)}</span></span>
+        <span class="doc-item-score">${d.best_pr_auc.toFixed(3)}</span>
+      </button>
+    `).join("");
+    docNavList.querySelectorAll(".doc-item").forEach(btn => btn.addEventListener("click", () => selectDoc(btn.dataset.model)));
+    selectDoc(DATA.docs[0].model);
+  </script>
+</body>
+</html>
